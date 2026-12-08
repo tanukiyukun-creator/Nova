@@ -40,7 +40,7 @@ import {
   List,
   Edit3,
   Eraser,
-} from 'https://esm.sh/lucide-react@0.468.0?target=es2022';
+} from 'https://esm.sh/lucide-react@0.468.0?bundle&target=es2022';
 
 // ==========================================
 // クラウド共有データベース初期化（全員でデータ共有・同期）
