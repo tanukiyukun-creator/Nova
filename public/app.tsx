@@ -1,0 +1,4210 @@
+import React, { useState, useEffect, useMemo } from 'https://esm.sh/react@18.3.1';
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+import {
+  initializeFirestore,
+  doc,
+  setDoc,
+  onSnapshot,
+  setLogLevel,
+} from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
+import {
+  Home,
+  MessageSquare,
+  BookOpen,
+  Calendar,
+  ClipboardList,
+  Settings,
+  Phone,
+  Video,
+  PhoneOff,
+  ShieldCheck,
+  Crown,
+  Check,
+  X,
+  Plus,
+  Trash2,
+  Search,
+  ChevronRight,
+  ChevronLeft,
+  Clock,
+  Send,
+  Award,
+  Sparkles,
+  RotateCcw,
+  CheckCircle2,
+  Circle,
+  RefreshCw,
+  LogOut,
+  LayoutGrid,
+  List,
+  Edit3,
+  Eraser,
+} from 'https://esm.sh/lucide-react@0.468.0?external=react&target=es2022';
+
+// ==========================================
+// クラウド共有データベース初期化（全員でデータ共有・同期）
+// ==========================================
+const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+const firebaseApp = firebaseConfig ? initializeApp(firebaseConfig) : null;
+const auth = firebaseApp ? getAuth(firebaseApp) : null;
+if (firebaseApp) {
+  setLogLevel('silent');
+}
+const db = firebaseApp
+  ? initializeFirestore(firebaseApp, {
+      experimentalAutoDetectLongPolling: true,
+    })
+  : null;
+const appId = typeof __app_id !== 'undefined' ? __app_id : 'nova-school-platform';
+
+// ==========================================
+// 初期データ・定数定義
+// ==========================================
+
+const SUPER_ADMIN_CREDENTIALS = {
+  grade: '1年',
+  className: '5組',
+  attendanceNumber: 25,
+  lastName: '谷利',
+  firstName: '優樹',
+  passwords: ['Live0731_', 'Live0731_ha'],
+};
+
+const INITIAL_USER = {
+  id: 'u-1',
+  school: '山村学園高校',
+  grade: '1年',
+  className: '5組',
+  attendanceNumber: 25,
+  lastName: '谷利',
+  firstName: '優樹',
+  password: 'Live0731_',
+  roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
+  avatarText: '谷',
+};
+
+const EMPTY_TIMETABLE = {
+  月: [],
+  火: [],
+  水: [],
+  木: [],
+  金: [],
+  土: [],
+  日: [],
+};
+
+const STORAGE_VERSION = 'nova_school_platform_state_v3_real';
+const LEGACY_STORAGE_KEYS = ['nova_school_platform_state_v2'];
+
+const getClassTimetableKey = (userLike) => {
+  const school = (userLike?.school || '山村学園高校').trim();
+  const grade = (userLike?.grade || '1年').trim();
+  const className = (userLike?.className || '5組').trim();
+  return `${school}__${grade}__${className}`;
+};
+
+const getSchoolKey = (schoolName) => (schoolName || '山村学園高校').trim();
+
+const normalizeName = (val = '') => val.replace(/\s+/g, '').trim();
+
+const isSuperAdminAccount = (userLike) => {
+  if (!userLike) return false;
+  const fullName = normalizeName(`${userLike.lastName || ''}${userLike.firstName || ''}`);
+  return (
+    Number(userLike.attendanceNumber) === SUPER_ADMIN_CREDENTIALS.attendanceNumber &&
+    (userLike.grade || '1年') === SUPER_ADMIN_CREDENTIALS.grade &&
+    (userLike.className || '5組') === SUPER_ADMIN_CREDENTIALS.className &&
+    fullName === `${SUPER_ADMIN_CREDENTIALS.lastName}${SUPER_ADMIN_CREDENTIALS.firstName}`
+  );
+};
+
+// プレートのカラーアクセント定義
+const PLATE_COLORS = {
+  gold: {
+    id: 'gold',
+    label: 'ゴールド',
+    bg: 'bg-[#1D1B14]/90',
+    border: 'border-[#D4AF37]/45',
+    accent: 'bg-[#D4AF37]',
+    text: 'text-[#F5E6B8]',
+    dot: 'bg-[#D4AF37]',
+  },
+  blue: {
+    id: 'blue',
+    label: 'サファイア',
+    bg: 'bg-[#111C2E]/90',
+    border: 'border-sky-400/40',
+    accent: 'bg-sky-400',
+    text: 'text-sky-200',
+    dot: 'bg-sky-400',
+  },
+  emerald: {
+    id: 'emerald',
+    label: 'エメラルド',
+    bg: 'bg-[#10221E]/90',
+    border: 'border-emerald-400/40',
+    accent: 'bg-emerald-400',
+    text: 'text-emerald-200',
+    dot: 'bg-emerald-400',
+  },
+  rose: {
+    id: 'rose',
+    label: 'クリムゾン',
+    bg: 'bg-[#24131A]/90',
+    border: 'border-rose-400/40',
+    accent: 'bg-rose-400',
+    text: 'text-rose-200',
+    dot: 'bg-rose-400',
+  },
+  purple: {
+    id: 'purple',
+    label: 'アメジスト',
+    bg: 'bg-[#1C1429]/90',
+    border: 'border-purple-400/40',
+    accent: 'bg-purple-400',
+    text: 'text-purple-200',
+    dot: 'bg-purple-400',
+  },
+  slate: {
+    id: 'slate',
+    label: 'アイボリー',
+    bg: 'bg-[#161B26]/90',
+    border: 'border-slate-400/35',
+    accent: 'bg-slate-300',
+    text: 'text-[#F5F5F0]',
+    dot: 'bg-slate-300',
+  },
+};
+
+// 山村学園高校 1年5組 標準時間割プレートデータ
+const INITIAL_TIMETABLE = {
+  月: [
+    { period: 1, subject: '現代の国語', teacher: '佐藤 健一', room: '1-5教室', color: 'rose', change: null },
+    { period: 2, subject: '数学I', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: null },
+    { period: 3, subject: '英語コミュニケーションI', teacher: 'Smith / 鈴木', room: 'LL教室', color: 'gold', change: { type: '教室変更', note: '1-5教室 → LL教室' } },
+    { period: 4, subject: '生物基礎', teacher: '田中 美咲', room: '生物実験室', color: 'emerald', change: null },
+    { period: 5, subject: '歴史総合', teacher: '伊藤 博文', room: '1-5教室', color: 'purple', change: null },
+    { period: 6, subject: '体育', teacher: '山本 剛', room: '第1体育館', color: 'slate', change: null },
+  ],
+  火: [
+    { period: 1, subject: '数学A', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: null },
+    { period: 2, subject: '言語文化', teacher: '小林 雅子', room: '1-5教室', color: 'rose', change: null },
+    { period: 3, subject: '論理・表現I', teacher: '鈴木 陽子', room: '1-5教室', color: 'gold', change: null },
+    { period: 4, subject: '化学基礎', teacher: '渡辺 徹', room: '化学実験室', color: 'emerald', change: null },
+    { period: 5, subject: '地理総合', teacher: '中村 俊輔', room: '1-5教室', color: 'purple', change: null },
+    { period: 6, subject: '情報I', teacher: '加藤 亮', room: 'PC室2', color: 'slate', change: null },
+  ],
+  水: [
+    { period: 1, subject: '英語コミュニケーションI', teacher: '鈴木 陽子', room: '1-5教室', color: 'gold', change: null },
+    { period: 2, subject: '現代の国語', teacher: '佐藤 健一', room: '1-5教室', color: 'rose', change: null },
+    { period: 3, subject: '数学I', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: { type: '教科変更', note: '数学I → 数学A（演習）' } },
+    { period: 4, subject: '保健', teacher: '山本 剛', room: '1-5教室', color: 'slate', change: null },
+    { period: 5, subject: '美術I', teacher: '斉藤 絵里', room: '美術室', color: 'purple', change: null },
+    { period: 6, subject: 'LHR', teacher: '高橋 誠', room: '1-5教室', color: 'emerald', change: null },
+  ],
+  木: [
+    { period: 1, subject: '生物基礎', teacher: '田中 美咲', room: '1-5教室', color: 'emerald', change: null },
+    { period: 2, subject: '歴史総合', teacher: '伊藤 博文', room: '1-5教室', color: 'purple', change: null },
+    { period: 3, subject: '数学A', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: null },
+    { period: 4, subject: '言語文化', teacher: '小林 雅子', room: '1-5教室', color: 'rose', change: null },
+    { period: 5, subject: '体育', teacher: '山本 剛', room: 'グラウンド', color: 'slate', change: null },
+    { period: 6, subject: '英語コミュニケーションI', teacher: '鈴木 陽子', room: '1-5教室', color: 'gold', change: null },
+  ],
+  金: [
+    { period: 1, subject: '化学基礎', teacher: '渡辺 徹', room: '1-5教室', color: 'emerald', change: null },
+    { period: 2, subject: '論理・表現I', teacher: 'Smith / 鈴木', room: '1-5教室', color: 'gold', change: null },
+    { period: 3, subject: '地理総合', teacher: '中村 俊輔', room: '1-5教室', color: 'purple', change: null },
+    { period: 4, subject: '数学I', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: null },
+    { period: 5, subject: '情報I', teacher: '加藤 亮', room: 'PC室2', color: 'slate', change: null },
+    { period: 6, subject: '総合的な探究の時間', teacher: '学年団', room: '1-5教室', color: 'rose', change: null },
+  ],
+  土: [
+    { period: 1, subject: '数学I・A演習', teacher: '高橋 誠', room: '1-5教室', color: 'blue', change: null },
+    { period: 2, subject: '英語演習', teacher: '鈴木 陽子', room: '1-5教室', color: 'gold', change: null },
+    { period: 3, subject: '国語演習', teacher: '佐藤 健一', room: '1-5教室', color: 'rose', change: { type: '休講', note: '教員出張のため自習' } },
+    { period: 4, subject: '週末課題確認', teacher: '高橋 誠', room: '1-5教室', color: 'emerald', change: null },
+  ],
+  日: [],
+};
+
+// 学習教材データ
+const STUDY_BOOKS = {
+  target1200: {
+    id: 'target1200',
+    title: 'ターゲット1200',
+    category: '英単語（基礎〜共通テスト）',
+    totalWords: 1200,
+    words: [
+      { id: 1, word: 'change', meaning: '変える', example: 'It is hard to change his mind.', choices: ['変える', '守る', '壊す', '隠す'] },
+      { id: 2, word: 'learn', meaning: '学ぶ', example: 'We learn English at school.', choices: ['教える', '学ぶ', '忘れる', '探す'] },
+      { id: 3, word: 'help', meaning: '手伝う，助ける', example: 'Can you help me with my homework?', choices: ['手伝う，助ける', '邪魔する', '放置する', '眺める'] },
+      { id: 4, word: 'need', meaning: '必要とする', example: 'I need your help.', choices: ['拒絶する', '必要とする', '避ける', '望む'] },
+      { id: 5, word: 'live', meaning: '住んでいる', example: 'I live in Saitama.', choices: ['住んでいる', '歩く', '飛ぶ', '眠る'] },
+      { id: 6, word: 'run', meaning: '走る', example: 'He runs fast in the park.', choices: ['走る', '止まる', '座る', '歌う'] },
+      { id: 7, word: 'start', meaning: '始める', example: 'Let us start the lesson.', choices: ['始める', '終わらせる', '隠す', '忘れる'] },
+      { id: 8, word: 'stop', meaning: '止まる、やめる', example: 'Please stop talking.', choices: ['止まる、やめる', '動かす', '続ける', '始める'] },
+      { id: 9, word: 'move', meaning: '動く、引っ越す', example: 'We will move to Tokyo next month.', choices: ['動く、引っ越す', '留まる', '眠る', '隠す'] },
+      { id: 10, word: 'play', meaning: '遊ぶ、(楽器を)演奏する', example: 'Children play soccer after school.', choices: ['遊ぶ、(楽器を)演奏する', '働く', '泣く', '走る'] },
+    ],
+  },
+  target1900: {
+    id: 'target1900',
+    title: 'ターゲット1900',
+    category: '英単語（難関大入試）',
+    totalWords: 1900,
+    words: [
+      { id: 101, word: 'inevitable', meaning: '避けられない、必然的な', example: 'Change is an inevitable part of life.', choices: ['避けられない、必然的な', '一時的な', '曖昧な', '自発的な'] },
+      { id: 102, word: 'compensate', meaning: '埋め合わせをする、補償する', example: 'Nothing can compensate for the loss of time.', choices: ['〜を悪化させる', '埋め合わせをする、補償する', '〜を省略する', '〜を模倣する'] },
+      { id: 103, word: 'diminish', meaning: '減少する、衰える', example: 'The pain will gradually diminish.', choices: ['急増する', '繁栄する', '減少する、衰える', '維持する'] },
+      { id: 104, word: 'reluctant', meaning: '気が進まない、しぶしぶの', example: 'He was reluctant to admit his mistake.', choices: ['熱心な', '気が進まない、しぶしぶの', '無謀な', '寛大な'] },
+      { id: 105, word: 'substantial', meaning: 'かなりの、実質的な', example: 'They made substantial progress in the research.', choices: ['些細な', '架空の', 'かなりの、実質的な', '不安定な'] },
+      { id: 106, word: 'allocate', meaning: '割り当てる、配分する', example: 'The government allocated funds for education.', choices: ['割り当てる、配分する', '回収する', '拒絶する', '遅らせる'] },
+      { id: 107, word: 'comprehensive', meaning: '包括的な、総合的な', example: 'We need a comprehensive plan.', choices: ['包括的な、総合的な', '限定的な', '表面的な', '個人的な'] },
+      { id: 108, word: 'subsequent', meaning: 'その後の、続いて起こる', example: 'Subsequent events proved him right.', choices: ['その後の、続いて起こる', '過去の', '突然の', '無関係な'] },
+      { id: 109, word: 'facilitate', meaning: '促進する、容易にする', example: 'Technology helps facilitate communication.', choices: ['促進する、容易にする', '妨げる', '複雑にする', '遅延させる'] },
+      { id: 110, word: 'hypothesis', meaning: '仮説', example: 'Scientists tested the hypothesis.', choices: ['仮説', '証明された事実', '統計データ', '観察記録'] },
+    ],
+  },
+  teppeki: {
+    id: 'teppeki',
+    title: '鉄壁',
+    category: '東大・難関大英単語熟語',
+    totalWords: 2140,
+    words: [
+      { id: 201, word: 'ubiquitous', meaning: '至る所に存在する、遍在する', example: 'Smartphones have become ubiquitous in modern society.', choices: ['至る所に存在する、遍在する', '極めて稀な', '有害無益な', '時代遅れの'] },
+      { id: 202, word: 'scrutinize', meaning: '〜をじろじろ見る、綿密に調べる', example: 'The committee scrutinized the financial report.', choices: ['〜を一瞥する', '〜をじろじろ見る、綿密に調べる', '〜を捏造する', '〜を黙認する'] },
+      { id: 203, word: 'ambiguous', meaning: '曖昧な、多義的な', example: 'His reply to the question was somewhat ambiguous.', choices: ['明快な', '断固とした', '曖昧な、多義的な', '独創的な'] },
+      { id: 204, word: 'deteriorate', meaning: '悪化する、低下する', example: 'Weather conditions began to deteriorate rapidly.', choices: ['改善する', '悪化する、低下する', '安定する', '加速する'] },
+      { id: 205, word: 'coherent', meaning: '首尾一貫した、筋の通った', example: 'She presented a clear and coherent argument.', choices: ['矛盾した', '首尾一貫した、筋の通った', '断片的な', '感情的な'] },
+      { id: 206, word: 'meticulous', meaning: '細心の注意を払う、きめ細かな', example: 'He is meticulous about his research data.', choices: ['細心の注意を払う、きめ細かな', 'ずさんな', 'おおような', '衝動的な'] },
+      { id: 207, word: 'nostalgia', meaning: '郷愁、ノスタルジー', example: 'Old photos filled her with nostalgia.', choices: ['郷愁、ノスタルジー', '恐怖心', '敵意', '嫉妬'] },
+      { id: 208, word: 'pragmatic', meaning: '実用的な、現実的な', example: 'We need a pragmatic approach to solve the crisis.', choices: ['実用的な、現実的な', '理想主義的な', '抽象的な', '非現実的な'] },
+      { id: 209, word: 'skeptical', meaning: '懐疑的な、疑ってかかる', example: 'Many experts remain skeptical about the new drug.', choices: ['懐疑的な、疑ってかかる', '楽観的な', '盲信的な', '肯定的な'] },
+      { id: 210, word: 'vulnerable', meaning: '傷つきやすい、脆弱な', example: 'Children are especially vulnerable to infections.', choices: ['傷つきやすい、脆弱な', '頑丈な', '免疫のある', '勇敢な'] },
+    ],
+  },
+  iroha: {
+    id: 'iroha',
+    title: 'いろはにほへと古文単語',
+    category: '古文単語・古典常識',
+    totalWords: 330,
+    words: [
+      { id: 301, word: 'おどろく', meaning: '(はっと)気づく、(ふと)目を覚ます', example: '風の音にぞおどろかれぬる。', choices: ['(はっと)気づく、(ふと)目を覚ます', '大騒ぎする', '心の中で祈る', '物思いに沈む'] },
+      { id: 302, word: 'ののしる', meaning: '大騒ぎする、評判になる', example: '門口に人おほくののしる。', choices: ['大騒ぎする、評判になる', 'がまんする', 'ぼんやり見る', '結婚する'] },
+      { id: 303, word: 'ねんず', meaning: '(心の中で)祈る、がまんする', example: '心のうちにねんず。', choices: ['(心の中で)祈る、がまんする', '思われる', '耐え忍ぶ', '歩き回る'] },
+      { id: 304, word: 'おぼゆ', meaning: '(自然に)思われる、似る', example: '古のこともぞおぼゆる。', choices: ['(自然に)思われる、似る', '満足する', 'かわいい', '素晴らしい'] },
+      { id: 305, word: 'あはれなり', meaning: '心底しみじみと感じられる', example: 'いとあはれなる秋の夕暮れなり。', choices: ['心底しみじみと感じられる', '退屈だ', 'むだだ', '立派だ'] },
+      { id: 306, word: 'めづらし', meaning: '心惹かれる、素晴らしい、めったにない', example: 'いとめに珍しき日の光なり。', choices: ['心惹かれる、素晴らしい、めったにない', '古臭い', '見苦しい', '悲しい'] },
+      { id: 307, word: 'おとなし', meaning: '大人らしい、思慮分別がある、主立っている', example: 'おとなしき人を選びて遣はす。', choices: ['大人らしい、思慮分別がある', '子供っぽい', '愚かだ', '気が短い'] },
+      { id: 308, word: 'まめまめし', meaning: '誠実だ、実用的だ、まじめだ', example: 'まめまめしき有様にて暮らす。', choices: ['誠実だ、実用的だ、まじめだ', '不真面目だ', '華やかだ', '怠惰だ'] },
+      { id: 309, word: 'あさまし', meaning: '驚きあきれるほどだ、思いがけない', example: 'あさましきまで物も言はず。', choices: ['驚きあきれるほどだ', '喜ばしい', '気味が悪い', '誇らしい'] },
+      { id: 310, word: 'つれなし', meaning: '平然としている、冷淡だ、何ともない', example: 'つれなく見なして過ぐす。', choices: ['平然としている、冷淡だ', '親切だ', '熱心だ', '情緒豊かだ'] },
+    ],
+  },
+};
+
+const INITIAL_CLASSMATES = [
+  {
+    id: 'u-1',
+    school: '山村学園高校',
+    grade: '1年',
+    className: '5組',
+    number: 25,
+    name: '谷利 優樹',
+    password: 'Live0731_',
+    roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
+    status: 'active',
+  },
+];
+
+const INITIAL_EVENTS = [];
+
+const buildDefaultRoomsForUser = (userLike) => {
+  const school = getSchoolKey(userLike?.school);
+  const grade = userLike?.grade || '1年';
+  const className = userLike?.className || '5組';
+  return [
+    {
+      id: `room-class-${school}-${grade}-${className}`,
+      category: 'school',
+      school,
+      grade,
+      className,
+      name: `${grade}${className} クラストーク`,
+      subtitle: `${school} • ${grade}${className}専用ルーム`,
+      unread: 0,
+      hasElection: true,
+      note: '※CLASS_ADMINまたは担任教員からの重要な連絡が配信されます',
+      messages: [],
+    },
+    {
+      id: `room-admin-${school}`,
+      category: 'school',
+      school,
+      name: '生徒会・連絡チャネル',
+      subtitle: `${school} • SCHOOL_ADMIN`,
+      unread: 0,
+      messages: [],
+    },
+  ];
+};
+
+const INITIAL_TASKS = [];
+
+const INITIAL_FRIEND_REQUESTS = [];
+
+const INITIAL_POSTS = [];
+
+const RoleBadge = ({ role }) => {
+  const styles = {
+    SUPER_ADMIN: 'bg-amber-500/20 text-amber-300 border-amber-400/40',
+    SCHOOL_ADMIN: 'bg-yellow-500/15 text-yellow-200 border-yellow-400/30',
+    GRADE_ADMIN: 'bg-sky-500/15 text-sky-200 border-sky-400/30',
+    CLASS_ADMIN: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30',
+    STUDENT: 'bg-slate-700/40 text-slate-300 border-slate-600/40',
+  };
+  const labels = {
+    SUPER_ADMIN: 'SUPER_ADMIN',
+    SCHOOL_ADMIN: 'SCHOOL_ADMIN',
+    GRADE_ADMIN: 'GRADE_ADMIN',
+    CLASS_ADMIN: 'CLASS_ADMIN',
+    STUDENT: '一般生徒',
+  };
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium tracking-wider rounded-full border ${
+        styles[role] || styles.STUDENT
+      }`}
+    >
+      {role === 'SUPER_ADMIN' && <Crown className="w-2.5 h-2.5 text-amber-300" />}
+      {role !== 'STUDENT' && role !== 'SUPER_ADMIN' && <ShieldCheck className="w-2.5 h-2.5" />}
+      {labels[role] || role}
+    </span>
+  );
+};
+
+function App() {
+  const savedState = useMemo(() => {
+    try {
+      LEGACY_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+      const raw = localStorage.getItem(STORAGE_VERSION);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  // 認証状態（ログイン・新規登録）
+  const [isAuthenticated, setIsAuthenticated] = useState(
+    savedState?.isAuthenticated !== undefined ? Boolean(savedState.isAuthenticated) : false
+  );
+  const [authScreenMode, setAuthScreenMode] = useState('login');
+  const [loginSchool, setLoginSchool] = useState('山村学園高校');
+  const [loginGrade, setLoginGrade] = useState('');
+  const [loginClassName, setLoginClassName] = useState('');
+  const [loginAttendanceNumber, setLoginAttendanceNumber] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [regSchool, setRegSchool] = useState('山村学園高校');
+  const [regGrade, setRegGrade] = useState('1年');
+  const [regClassName, setRegClassName] = useState('5組');
+  const [regAttendanceNumber, setRegAttendanceNumber] = useState('');
+  const [regLastName, setRegLastName] = useState('');
+  const [regFirstName, setRegFirstName] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regAgreedTerms, setRegAgreedTerms] = useState(true);
+
+  // ナビゲーション状態
+  const [activeTab, setActiveTab] = useState(savedState?.activeTab || 'home');
+
+  // ユーザー・権限状態
+  const [currentUser, setCurrentUser] = useState(() => {
+    const baseUser = savedState?.currentUser || INITIAL_USER;
+    if (isSuperAdminAccount(baseUser)) {
+      return {
+        ...baseUser,
+        attendanceNumber: 25,
+        lastName: '谷利',
+        firstName: '優樹',
+        roles: Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(baseUser.roles || [])])),
+      };
+    }
+    return baseUser;
+  });
+
+  const effectiveRoles = useMemo(() => {
+    return currentUser.roles || [];
+  }, [currentUser.roles]);
+
+  const isAnyAdmin = effectiveRoles.length > 0;
+  const isSuperAdmin = effectiveRoles.includes('SUPER_ADMIN');
+  const isClassAdmin = effectiveRoles.includes('CLASS_ADMIN') || isSuperAdmin;
+
+  // クラウド認証＆全員共有ステート管理
+  const [cloudUser, setCloudUser] = useState(null);
+  const isRemoteSyncRef = React.useRef(false);
+  const hasLoadedCloudRef = React.useRef(false);
+
+  useEffect(() => {
+    if (!auth) return;
+    const initAuth = async () => {
+      try {
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+      } catch {
+        // 認証フォールバック
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, (u) => {
+      setCloudUser(u);
+    });
+    return () => unsubscribe();
+  }, []);
+
+  // 現在時刻
+  const [now, setNow] = useState(new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // トースト通知
+  const [toast, setToast] = useState(null);
+  const showToast = (message, type = 'info') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  // --- ホーム画面 ---
+  const daysOfWeek = ['日', '月', '火', '水', '木', '金', '土'];
+  const todayDayLabel = daysOfWeek[now.getDay()];
+  const [selectedDay, setSelectedDay] = useState(todayDayLabel === '日' ? '月' : todayDayLabel);
+  const [timetableView, setTimetableView] = useState('plate');
+  const [maxPeriods, setMaxPeriods] = useState(6);
+
+  const initialClassKey = getClassTimetableKey(savedState?.currentUser || INITIAL_USER);
+  const [timetablesByClass, setTimetablesByClass] = useState(() => {
+    if (savedState?.timetablesByClass && typeof savedState.timetablesByClass === 'object') {
+      return {
+        [initialClassKey]: { ...EMPTY_TIMETABLE },
+        ...savedState.timetablesByClass,
+      };
+    }
+    return {
+      [initialClassKey]: { ...EMPTY_TIMETABLE },
+    };
+  });
+
+  const activeClassKey = useMemo(() => getClassTimetableKey(currentUser), [currentUser]);
+
+  const timetable = useMemo(() => {
+    return timetablesByClass[activeClassKey] || EMPTY_TIMETABLE;
+  }, [timetablesByClass, activeClassKey]);
+
+  const updateActiveClassTimetable = (updater) => {
+    setTimetablesByClass((prev) => {
+      const currentClassBoard = prev[activeClassKey] || EMPTY_TIMETABLE;
+      const nextBoard =
+        typeof updater === 'function' ? updater(currentClassBoard) : updater;
+      return {
+        ...prev,
+        [activeClassKey]: nextBoard,
+      };
+    });
+  };
+
+  // 時間割プレート編集モーダル用ステート
+  const [editingSlot, setEditingSlot] = useState(null);
+  const [plateSubjectInput, setPlateSubjectInput] = useState('');
+  const [plateTeacherInput, setPlateTeacherInput] = useState('');
+  const [plateRoomInput, setPlateRoomInput] = useState('');
+  const [plateColorInput, setPlateColorInput] = useState('gold');
+  const [hasScheduleChange, setHasScheduleChange] = useState(false);
+  const [changeTypeInput, setChangeTypeInput] = useState('教室変更');
+  const [changeNoteInput, setChangeNoteInput] = useState('');
+
+  const [tasks, setTasks] = useState(savedState?.tasks || INITIAL_TASKS);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskIsClassWide, setNewTaskIsClassWide] = useState(false);
+
+  const visibleTasks = useMemo(() => {
+    return tasks.filter((t) => {
+      if (t.source === 'CLASS_ADMIN') {
+        return (
+          (!t.school || t.school === currentUser.school) &&
+          (!t.grade || t.grade === currentUser.grade) &&
+          (!t.className || t.className === currentUser.className)
+        );
+      }
+      return t.ownerId === currentUser.id;
+    });
+  }, [tasks, currentUser]);
+
+  // --- トーク画面 ---
+  const [rooms, setRooms] = useState(() => {
+    if (Array.isArray(savedState?.rooms) && savedState.rooms.length > 0) {
+      return savedState.rooms;
+    }
+    return buildDefaultRoomsForUser(savedState?.currentUser || INITIAL_USER);
+  });
+
+  const [activeRoomId, setActiveRoomId] = useState(() => {
+    const u = savedState?.currentUser || INITIAL_USER;
+    return `room-class-${getSchoolKey(u.school)}-${u.grade || '1年'}-${u.className || '5組'}`;
+  });
+
+  useEffect(() => {
+    const school = getSchoolKey(currentUser.school);
+    const grade = currentUser.grade || '1年';
+    const className = currentUser.className || '5組';
+    const classRoomId = `room-class-${school}-${grade}-${className}`;
+    const adminRoomId = `room-admin-${school}`;
+
+    setRooms((prev) => {
+      const next = [...prev];
+      if (!next.some((r) => r.id === classRoomId)) {
+        next.unshift({
+          id: classRoomId,
+          category: 'school',
+          school,
+          grade,
+          className,
+          name: `${grade}${className} クラストーク`,
+          subtitle: `${school} • ${grade}${className}専用ルーム`,
+          unread: 0,
+          hasElection: true,
+          note: '※CLASS_ADMINまたは担任教員からの重要な連絡が配信されます',
+          messages: [],
+        });
+      }
+      if (!next.some((r) => r.id === adminRoomId)) {
+        next.splice(1, 0, {
+          id: adminRoomId,
+          category: 'school',
+          school,
+          name: '生徒会・連絡チャネル',
+          subtitle: `${school} • SCHOOL_ADMIN`,
+          unread: 0,
+          messages: [],
+        });
+      }
+      return next;
+    });
+    setActiveRoomId((prevId) => {
+      const exists = rooms.some((r) => r.id === prevId);
+      return exists ? prevId : classRoomId;
+    });
+  }, [currentUser.school, currentUser.grade, currentUser.className]);
+
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [messageInput, setMessageInput] = useState('');
+  const [friendRequests, setFriendRequests] = useState(savedState?.friendRequests || INITIAL_FRIEND_REQUESTS);
+  const [friendSearchQuery, setFriendSearchQuery] = useState('');
+  const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
+  const [newGroupName, setNewGroupName] = useState('');
+  const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState([]);
+  const chatEndRef = React.useRef(null);
+
+  // WebRTC 通話
+  const [activeCall, setActiveCall] = useState(null);
+  const [incomingCall, setIncomingCall] = useState(null);
+  const [callSeconds, setCallSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!activeCall) {
+      setCallSeconds(0);
+      return;
+    }
+    const timer = setInterval(() => {
+      setCallSeconds((prev) => prev + 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [activeCall]);
+
+  // --- 設定・管理画面 ---
+  const [classmates, setClassmates] = useState(savedState?.classmates || INITIAL_CLASSMATES);
+
+  const schoolMembers = useMemo(() => {
+    return classmates.filter(
+      (m) => m.status === 'active' && getSchoolKey(m.school) === getSchoolKey(currentUser.school)
+    );
+  }, [classmates, currentUser.school]);
+
+  const classMembers = useMemo(() => {
+    return schoolMembers.filter(
+      (m) => (m.grade || '1年') === currentUser.grade && (m.className || '5組') === currentUser.className
+    );
+  }, [schoolMembers, currentUser.grade, currentUser.className]);
+
+  // Admin選挙
+  const [showElectionModal, setShowElectionModal] = useState(false);
+  const [electionVotesByCandidate, setElectionVotesByCandidate] = useState(
+    savedState?.electionVotesByCandidate || {}
+  );
+  const [votedCandidateId, setVotedCandidateId] = useState(savedState?.votedCandidateId || null);
+  const [candidateIds, setCandidateIds] = useState(savedState?.candidateIds || ['u-1']);
+
+  const electionCandidates = useMemo(() => {
+    return classMembers
+      .filter((m) => candidateIds.includes(m.id))
+      .map((m) => ({
+        id: `cand-${m.id}`,
+        userId: m.id,
+        name: m.name,
+        number: m.number,
+        manifesto:
+          m.id === currentUser.id
+            ? `${currentUser.grade}${currentUser.className}の連絡・時間割・課題共有をサポートします。`
+            : `${m.grade || '1年'}${m.className || '5組'} ${m.number}番 立候補者`,
+        votes: Number(electionVotesByCandidate[m.id] || 0),
+      }));
+  }, [classMembers, candidateIds, electionVotesByCandidate, currentUser]);
+
+  const isCandidate = candidateIds.includes(currentUser.id);
+
+  // --- 学習画面 ---
+  const [selectedBookId, setSelectedBookId] = useState('target1900');
+  const [studyMode, setStudyMode] = useState('quiz');
+  const [studyRangeStart, setStudyRangeStart] = useState(1);
+  const [studyRangeEnd, setStudyRangeEnd] = useState(5);
+  const [studyQuestionLimit, setStudyQuestionLimit] = useState(5);
+  const [studyDirection, setStudyDirection] = useState('en-to-ja');
+  const [studyOrder, setStudyOrder] = useState('sequential');
+  const [studySessionSeed, setStudySessionSeed] = useState(0);
+  const [currentWordIdx, setCurrentWordIdx] = useState(0);
+  const [isFlipped, setIsFlipped] = useState(false);
+  const [selectedChoice, setSelectedChoice] = useState(null);
+  const [mistakeWordIds, setMistakeWordIds] = useState(savedState?.mistakeWordIds || []);
+  const [studyStats, setStudyStats] = useState(savedState?.studyStats || { correct: 0, total: 0 });
+  const [wordSearchQuery, setWordSearchQuery] = useState('');
+
+  // --- 予定画面 ---
+  const [events, setEvents] = useState(savedState?.events || INITIAL_EVENTS);
+  const [selectedDate, setSelectedDate] = useState(() => now.toISOString().slice(0, 10));
+  const [newEventTitle, setNewEventTitle] = useState('');
+  const [newEventScope, setNewEventScope] = useState('PERSONAL');
+  const [newEventTime, setNewEventTime] = useState('16:00');
+
+  const visibleEvents = useMemo(() => {
+    return events.filter((ev) => {
+      if (ev.scope === 'PERSONAL') {
+        return ev.ownerId === currentUser.id;
+      }
+      if (ev.scope === 'CLASS') {
+        return (
+          getSchoolKey(ev.school) === getSchoolKey(currentUser.school) &&
+          ev.grade === currentUser.grade &&
+          ev.className === currentUser.className
+        );
+      }
+      if (ev.scope === 'GRADE') {
+        return (
+          getSchoolKey(ev.school) === getSchoolKey(currentUser.school) &&
+          ev.grade === currentUser.grade
+        );
+      }
+      if (ev.scope === 'SCHOOL') {
+        return getSchoolKey(ev.school) === getSchoolKey(currentUser.school);
+      }
+      return false;
+    });
+  }, [events, currentUser]);
+
+  // --- 掲示板画面 ---
+  const [boardTab, setBoardTab] = useState('school');
+  const [posts, setPosts] = useState(savedState?.posts || INITIAL_POSTS);
+  const [showNewPostModal, setShowNewPostModal] = useState(false);
+  const [newPostTitle, setNewPostTitle] = useState('');
+  const [newPostContent, setNewPostContent] = useState('');
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState(null);
+
+  const visiblePosts = useMemo(() => {
+    return posts.filter((p) => {
+      if (getSchoolKey(p.school) !== getSchoolKey(currentUser.school)) return false;
+      if (p.board === 'school') return true;
+      if (p.board === 'grade') return !p.grade || p.grade === currentUser.grade;
+      return true;
+    });
+  }, [posts, currentUser]);
+
+  // --- 設定・管理画面 ---
+  const [showAdminPanelModal, setShowAdminPanelModal] = useState(false);
+  const [banTargetMember, setBanTargetMember] = useState(null);
+  const [banReasonInput, setBanReasonInput] = useState('');
+  const [notifSettings, setNotifSettings] = useState(
+    savedState?.notifSettings || {
+      messages: true,
+      friendRequests: true,
+      announcements: true,
+      incomingCalls: true,
+      callVibration: true,
+    }
+  );
+  const [showTermsModal, setShowTermsModal] = useState(false);
+  const [showWithdrawModal, setShowWithdrawModal] = useState(false);
+
+  // 1年5組25番 谷利 優樹（Live0731_ / Live0731_ha）を常にSUPER_ADMINとして保証
+  useEffect(() => {
+    if (isSuperAdminAccount(currentUser) && !currentUser.roles.includes('SUPER_ADMIN')) {
+      setCurrentUser((prev) => ({
+        ...prev,
+        roles: Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(prev.roles || [])])),
+      }));
+    }
+
+    setClassmates((prev) =>
+      prev.map((m) =>
+        m.id === currentUser.id ||
+        (Number(m.number) === 25 && normalizeName(m.name) === '谷利優樹')
+          ? {
+              ...m,
+              number: 25,
+              name: '谷利 優樹',
+              status: 'active',
+              roles: Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(m.roles || [])])),
+            }
+          : m
+      )
+    );
+  }, [
+    currentUser.id,
+    currentUser.attendanceNumber,
+    currentUser.grade,
+    currentUser.className,
+    currentUser.lastName,
+    currentUser.firstName,
+    currentUser.roles,
+  ]);
+
+  // クラウド共有データ購読（全端末間でリアルタイム同期）
+  useEffect(() => {
+    if (!db || !cloudUser) return;
+    const sharedDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'nova_shared_state', 'global');
+    const unsubscribe = onSnapshot(
+      sharedDocRef,
+      (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          isRemoteSyncRef.current = true;
+          if (data.timetablesByClass) setTimetablesByClass(data.timetablesByClass);
+          if (Array.isArray(data.tasks)) setTasks(data.tasks);
+          if (Array.isArray(data.rooms) && data.rooms.length > 0) setRooms(data.rooms);
+          if (Array.isArray(data.friendRequests)) setFriendRequests(data.friendRequests);
+          if (Array.isArray(data.events)) setEvents(data.events);
+          if (Array.isArray(data.posts)) setPosts(data.posts);
+          if (Array.isArray(data.classmates) && data.classmates.length > 0) {
+            setClassmates(data.classmates);
+          }
+          if (data.electionVotesByCandidate) {
+            setElectionVotesByCandidate(data.electionVotesByCandidate);
+          }
+          if (Array.isArray(data.candidateIds)) setCandidateIds(data.candidateIds);
+          setTimeout(() => {
+            isRemoteSyncRef.current = false;
+          }, 120);
+        }
+        hasLoadedCloudRef.current = true;
+      },
+      () => {
+        hasLoadedCloudRef.current = true;
+      }
+    );
+    return () => unsubscribe();
+  }, [cloudUser]);
+
+  // クラウド共有データ書き込み（変更時に全端末へ反映）
+  useEffect(() => {
+    if (!db || !cloudUser || !hasLoadedCloudRef.current || isRemoteSyncRef.current) return;
+    const sharedDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'nova_shared_state', 'global');
+    const timer = setTimeout(() => {
+      setDoc(
+        sharedDocRef,
+        {
+          timetablesByClass,
+          tasks,
+          rooms,
+          friendRequests,
+          events,
+          posts,
+          classmates,
+          electionVotesByCandidate,
+          candidateIds,
+          updatedAt: Date.now(),
+        },
+        { merge: true }
+      ).catch(() => {});
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [
+    cloudUser,
+    timetablesByClass,
+    tasks,
+    rooms,
+    friendRequests,
+    events,
+    posts,
+    classmates,
+    electionVotesByCandidate,
+    candidateIds,
+  ]);
+
+  // 永続化（端末側のログイン状態・個人学習記録・設定の保持）
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_VERSION,
+        JSON.stringify({
+          isAuthenticated,
+          activeTab,
+          currentUser,
+          timetablesByClass,
+          tasks,
+          rooms,
+          friendRequests,
+          events,
+          posts,
+          classmates,
+          mistakeWordIds,
+          studyStats,
+          notifSettings,
+          electionVotesByCandidate,
+          votedCandidateId,
+          candidateIds,
+        })
+      );
+    } catch {
+      // ストレージ容量超過時は無視
+    }
+  }, [
+    isAuthenticated,
+    activeTab,
+    currentUser,
+    timetablesByClass,
+    tasks,
+    rooms,
+    friendRequests,
+    events,
+    posts,
+    classmates,
+    mistakeWordIds,
+    studyStats,
+    notifSettings,
+    electionVotesByCandidate,
+    votedCandidateId,
+    candidateIds,
+  ]);
+
+  const visibleRooms = useMemo(() => {
+    const school = getSchoolKey(currentUser.school);
+    const grade = currentUser.grade || '1年';
+    const className = currentUser.className || '5組';
+    return rooms.filter((r) => {
+      if (r.category === 'school') {
+        if (getSchoolKey(r.school) !== school) return false;
+        if (r.grade && r.className) {
+          return r.grade === grade && r.className === className;
+        }
+        return true;
+      }
+      if (r.category === 'group') {
+        if (getSchoolKey(r.school) !== school) return false;
+        return !Array.isArray(r.memberIds) || r.memberIds.includes(currentUser.id);
+      }
+      if (r.category === 'friend') {
+        if (getSchoolKey(r.school) !== school) return false;
+        return !Array.isArray(r.memberIds) || r.memberIds.includes(currentUser.id);
+      }
+      return true;
+    });
+  }, [rooms, currentUser]);
+
+  const visibleFriendRequests = useMemo(() => {
+    const school = getSchoolKey(currentUser.school);
+    return friendRequests.filter(
+      (req) =>
+        (!req.toUserId || req.toUserId === currentUser.id) &&
+        (!req.school || getSchoolKey(req.school) === school)
+    );
+  }, [friendRequests, currentUser]);
+
+  // ログイン処理
+  const handleLoginSubmit = (e) => {
+    e.preventDefault();
+    const num = Number(loginAttendanceNumber);
+    if (!num || !loginPassword.trim()) {
+      showToast('出席番号とパスワードを入力してください', 'error');
+      return;
+    }
+
+    const matchedMember = classmates.find(
+      (m) =>
+        Number(m.number) === num &&
+        m.status === 'active' &&
+        (m.school || '山村学園高校') === loginSchool &&
+        (m.grade || '1年') === loginGrade &&
+        (m.className || '5組') === loginClassName
+    );
+
+    const isTaniriLogin =
+      loginSchool === '山村学園高校' &&
+      loginGrade === SUPER_ADMIN_CREDENTIALS.grade &&
+      loginClassName === SUPER_ADMIN_CREDENTIALS.className &&
+      num === SUPER_ADMIN_CREDENTIALS.attendanceNumber &&
+      SUPER_ADMIN_CREDENTIALS.passwords.includes(loginPassword.trim());
+
+    if (isTaniriLogin) {
+      const superUser = {
+        ...INITIAL_USER,
+        password: loginPassword.trim(),
+        roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
+      };
+      setCurrentUser(superUser);
+      setIsAuthenticated(true);
+      setLoginPassword('');
+      showToast('SUPER_ADMIN（1年5組 25番 谷利 優樹）としてログインしました');
+      return;
+    }
+
+    if (matchedMember && (!matchedMember.password || matchedMember.password === loginPassword.trim())) {
+      const [lastName, ...rest] = matchedMember.name.split(/\s+/);
+      const firstName = rest.join(' ') || '';
+      const nextRoles = isSuperAdminAccount({
+        attendanceNumber: matchedMember.number,
+        grade: matchedMember.grade || loginGrade,
+        className: matchedMember.className || loginClassName,
+        lastName,
+        firstName,
+      })
+        ? Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(matchedMember.roles || [])]))
+        : matchedMember.roles || [];
+
+      setCurrentUser({
+        id: matchedMember.id,
+        school: matchedMember.school || loginSchool,
+        grade: matchedMember.grade || loginGrade,
+        className: matchedMember.className || loginClassName,
+        attendanceNumber: matchedMember.number,
+        lastName: lastName || matchedMember.name,
+        firstName,
+        password: loginPassword.trim(),
+        roles: nextRoles,
+        avatarText: (lastName || matchedMember.name).slice(0, 1),
+      });
+      setIsAuthenticated(true);
+      setLoginPassword('');
+      setActiveTab('home');
+      showToast(`${matchedMember.name}さんとしてログインしました`);
+      return;
+    }
+
+    showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
+  };
+
+  // 新規登録処理
+  const handleRegisterSubmit = (e) => {
+    e.preventDefault();
+    const num = Number(regAttendanceNumber);
+    if (!regLastName.trim() || !regFirstName.trim() || !num || !regPassword.trim()) {
+      showToast('必須項目をすべて入力してください', 'error');
+      return;
+    }
+    if (!regAgreedTerms) {
+      showToast('利用規約・プライバシーポリシーに同意してください', 'error');
+      return;
+    }
+
+    const fullName = `${regLastName.trim()} ${regFirstName.trim()}`;
+    const isTaniriReg = isSuperAdminAccount({
+      attendanceNumber: num,
+      grade: regGrade,
+      className: regClassName,
+      lastName: regLastName,
+      firstName: regFirstName,
+    });
+
+    const duplicate = classmates.find(
+      (m) =>
+        Number(m.number) === num &&
+        m.status === 'active' &&
+        (m.school || '山村学園高校') === regSchool &&
+        (m.grade || '1年') === regGrade &&
+        (m.className || '5組') === regClassName &&
+        !isTaniriReg
+    );
+    if (duplicate) {
+      showToast(`${regGrade}${regClassName} ${num}番はすでに登録されています`, 'error');
+      return;
+    }
+
+    const assignedRoles = isTaniriReg ? ['SUPER_ADMIN', 'CLASS_ADMIN'] : [];
+    const newUserId = isTaniriReg ? 'u-1' : `u-${Date.now()}`;
+
+    const newUserObj = {
+      id: newUserId,
+      school: regSchool,
+      grade: regGrade,
+      className: regClassName,
+      attendanceNumber: num,
+      lastName: regLastName.trim(),
+      firstName: regFirstName.trim(),
+      password: regPassword.trim(),
+      roles: assignedRoles,
+      avatarText: regLastName.trim().slice(0, 1),
+    };
+
+    setClassmates((prev) => {
+      const filtered = prev.filter(
+        (m) => !(isTaniriReg && (m.id === 'u-1' || Number(m.number) === 25))
+      );
+      return [
+        ...filtered,
+        {
+          id: newUserId,
+          school: regSchool,
+          grade: regGrade,
+          className: regClassName,
+          number: num,
+          name: fullName,
+          password: regPassword.trim(),
+          roles: assignedRoles,
+          status: 'active',
+        },
+      ].sort((a, b) => a.number - b.number);
+    });
+
+    setCurrentUser(newUserObj);
+    setIsAuthenticated(true);
+    setRegPassword('');
+    setActiveTab('home');
+    showToast(
+      isTaniriReg
+        ? 'SUPER_ADMINとして1年5組25番 谷利 優樹を登録・ログインしました'
+        : `${fullName}さんを登録しました`
+    );
+  };
+
+  // 課題の完了切替
+  const toggleTask = (taskId) => {
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, completed: !t.completed } : t))
+    );
+  };
+
+  // 新規課題追加
+  const handleAddTask = (e) => {
+    e.preventDefault();
+    if (!newTaskTitle.trim()) return;
+    const isShared = newTaskIsClassWide && isClassAdmin;
+    const newTask = {
+      id: `t-${Date.now()}`,
+      title: newTaskTitle.trim(),
+      subject: isShared ? 'クラス連絡' : '個人タスク',
+      due: '次回授業まで',
+      source: isShared ? 'CLASS_ADMIN' : 'PERSONAL',
+      ownerId: currentUser.id,
+      school: currentUser.school,
+      grade: currentUser.grade,
+      className: currentUser.className,
+      completed: false,
+    };
+    setTasks([newTask, ...tasks]);
+    setNewTaskTitle('');
+    showToast(
+      isShared
+        ? `${currentUser.grade}${currentUser.className}全員に課題を配信しました`
+        : '個人タスクを追加しました'
+    );
+  };
+
+  // 時間割プレート編集モーダルを開く
+  const openPlateEditor = (day, period) => {
+    if (!isClassAdmin) {
+      showToast('時間割の変更・編集はCLASS_ADMIN以上の管理者のみ可能です', 'error');
+      return;
+    }
+    const existing = (timetable[day] || []).find((item) => item.period === period) || null;
+    setEditingSlot({ day, period, existing });
+    setPlateSubjectInput(existing?.subject || '');
+    setPlateTeacherInput(existing?.teacher || '');
+    setPlateRoomInput(existing?.room || `${currentUser.grade}${currentUser.className}教室`);
+    setPlateColorInput(existing?.color || 'gold');
+    setHasScheduleChange(Boolean(existing?.change));
+    setChangeTypeInput(existing?.change?.type || '教室変更');
+    setChangeNoteInput(existing?.change?.note || '');
+  };
+
+  // 時間割プレート保存
+  const handleSavePlate = (e) => {
+    e.preventDefault();
+    if (!editingSlot) return;
+    if (!plateSubjectInput.trim()) {
+      showToast('教科名を入力してください', 'error');
+      return;
+    }
+
+    const { day, period } = editingSlot;
+    const newPlate = {
+      period,
+      subject: plateSubjectInput.trim(),
+      teacher: plateTeacherInput.trim() || '担当未定',
+      room: plateRoomInput.trim() || `${currentUser.grade}${currentUser.className}教室`,
+      color: plateColorInput,
+      change:
+        hasScheduleChange && changeNoteInput.trim()
+          ? { type: changeTypeInput, note: changeNoteInput.trim() }
+          : null,
+    };
+
+    updateActiveClassTimetable((prev) => {
+      const dayList = prev[day] || [];
+      const filtered = dayList.filter((item) => item.period !== period);
+      const updated = [...filtered, newPlate].sort((a, b) => a.period - b.period);
+      return { ...prev, [day]: updated };
+    });
+
+    showToast(
+      `${currentUser.grade}${currentUser.className} ${day}曜 ${period}限の「${newPlate.subject}」プレートを保存しました`
+    );
+    setEditingSlot(null);
+  };
+
+  // 時間割プレート削除
+  const handleDeletePlate = () => {
+    if (!editingSlot) return;
+    const { day, period } = editingSlot;
+    updateActiveClassTimetable((prev) => ({
+      ...prev,
+      [day]: (prev[day] || []).filter((item) => item.period !== period),
+    }));
+    showToast(`${day}曜 ${period}限のプレートを削除しました`);
+    setEditingSlot(null);
+  };
+
+  const handleClearAllPlates = () => {
+    if (!isClassAdmin) {
+      showToast('時間割の変更はCLASS_ADMIN以上の管理者のみ可能です', 'error');
+      return;
+    }
+    updateActiveClassTimetable({ ...EMPTY_TIMETABLE });
+    showToast(`${currentUser.grade}${currentUser.className}の時間割プレートを白紙にしました`);
+  };
+
+  const handleResetDefaultPlates = () => {
+    if (!isClassAdmin) {
+      showToast('時間割の変更はCLASS_ADMIN以上の管理者のみ可能です', 'error');
+      return;
+    }
+    updateActiveClassTimetable(INITIAL_TIMETABLE);
+    showToast(`${currentUser.grade}${currentUser.className}の標準時間割プレートを読み込みました`);
+  };
+
+  // メッセージ送信
+  const handleSendMessage = (e) => {
+    e.preventDefault();
+    if (!messageInput.trim()) return;
+    const newMsg = {
+      id: `m-${Date.now()}`,
+      sender: `${currentUser.lastName} ${currentUser.firstName}`,
+      role: effectiveRoles[0] || 'STUDENT',
+      text: messageInput.trim(),
+      time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+      isMe: true,
+    };
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === activeRoomId
+          ? { ...r, messages: [...r.messages, newMsg], unread: 0 }
+          : r
+      )
+    );
+    setMessageInput('');
+  };
+
+  // 送信取り消し
+  const handleUnsendMessage = (messageId) => {
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === activeRoomId
+          ? {
+              ...r,
+              messages: r.messages.filter((m) => m.id !== messageId),
+            }
+          : r
+      )
+    );
+    showToast('メッセージの送信を取り消しました');
+  };
+
+  // 新規グループ作成
+  const handleCreateGroup = (e) => {
+    e.preventDefault();
+    if (!newGroupName.trim()) return;
+    const uniqueMemberIds = Array.from(new Set([currentUser.id, ...selectedGroupMemberIds]));
+    const memberCount = uniqueMemberIds.length;
+    const school = getSchoolKey(currentUser.school);
+    const newRoom = {
+      id: `room-group-${Date.now()}`,
+      category: 'group',
+      school,
+      memberIds: uniqueMemberIds,
+      name: newGroupName.trim(),
+      subtitle: `${school} • メンバー ${memberCount}名 • 作成者: ${currentUser.lastName}`,
+      unread: 0,
+      messages: [
+        {
+          id: `sys-${Date.now()}`,
+          sender: 'Nova システム',
+          role: 'STUDENT',
+          text: `${currentUser.lastName} ${currentUser.firstName}さんがグループ「${newGroupName.trim()}」を作成しました。`,
+          time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+          isMe: false,
+        },
+      ],
+    };
+    setRooms((prev) => [...prev, newRoom]);
+    setActiveRoomId(newRoom.id);
+    setMobileChatOpen(true);
+    setNewGroupName('');
+    setSelectedGroupMemberIds([]);
+    setShowCreateGroupModal(false);
+    showToast(`グループ「${newRoom.name}」を作成しました`);
+  };
+
+  // フレンド申請処理
+  const handleFriendRequestAction = (reqId, accept) => {
+    const req = friendRequests.find((r) => r.id === reqId);
+    setFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
+    if (accept && req) {
+      const school = getSchoolKey(currentUser.school);
+      const newFriendRoom = {
+        id: `room-friend-${req.fromUserId || Date.now()}-${currentUser.id}`,
+        category: 'friend',
+        school,
+        memberIds: [currentUser.id, req.fromUserId].filter(Boolean),
+        name: req.name,
+        subtitle: `${req.gradeClass} • 友達`,
+        unread: 0,
+        messages: [
+          {
+            id: `welcome-${Date.now()}`,
+            sender: 'Nova システム',
+            role: 'STUDENT',
+            text: `${req.name}さんと友達になりました。`,
+            time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
+            isMe: false,
+          },
+        ],
+      };
+      setRooms((prev) => [...prev, newFriendRoom]);
+      showToast(`${req.name}さんのフレンド申請を承認しました`);
+    } else {
+      showToast('フレンド申請を拒否しました');
+    }
+  };
+
+  // 選挙投票
+  const handleVote = (candidate) => {
+    if (candidate.userId === currentUser.id) {
+      showToast('候補者本人には投票できません', 'error');
+      return;
+    }
+    if (votedCandidateId) {
+      showToast('すでに投票済みです', 'error');
+      return;
+    }
+    setElectionVotesByCandidate((prev) => ({
+      ...prev,
+      [candidate.userId]: Number(prev[candidate.userId] || 0) + 1,
+    }));
+    setVotedCandidateId(candidate.id);
+    showToast(`${candidate.name}さんに投票しました`);
+  };
+
+  // 掲示板新規投稿
+  const handleCreatePost = (e) => {
+    e.preventDefault();
+    if (!newPostTitle.trim() || !newPostContent.trim()) return;
+    const nowStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(
+      now.getDate()
+    ).padStart(2, '0')} ${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    const newPost = {
+      id: `p-${Date.now()}`,
+      board: boardTab,
+      school: getSchoolKey(currentUser.school),
+      grade: currentUser.grade,
+      title: newPostTitle.trim(),
+      content: newPostContent.trim(),
+      author: `${currentUser.lastName} ${currentUser.firstName}`,
+      authorRole: effectiveRoles[0] || 'CLASS_ADMIN',
+      date: nowStr,
+      pinned: false,
+    };
+    setPosts([newPost, ...posts]);
+    setNewPostTitle('');
+    setNewPostContent('');
+    setShowNewPostModal(false);
+    showToast(`${boardTab === 'school' ? '学校' : '学年'}掲示板に投稿しました`);
+  };
+
+  // 掲示板投稿削除
+  const handleDeletePost = (postId) => {
+    setPosts((prev) => prev.filter((p) => p.id !== postId));
+    setConfirmDeletePostId(null);
+    showToast('投稿を削除しました');
+  };
+
+  // 予定追加
+  const handleAddEvent = (e) => {
+    e.preventDefault();
+    if (!newEventTitle.trim()) return;
+    const scope = isAnyAdmin ? newEventScope : 'PERSONAL';
+    const created = {
+      id: `ev-${Date.now()}`,
+      date: selectedDate,
+      title: newEventTitle.trim(),
+      scope,
+      ownerId: currentUser.id,
+      school: currentUser.school,
+      grade: currentUser.grade,
+      className: currentUser.className,
+      time: newEventTime,
+      note: scope === 'PERSONAL' ? '個人予定' : '管理者配信予定',
+    };
+    setEvents([...events, created]);
+    setNewEventTitle('');
+    showToast('予定を登録しました');
+  };
+
+  // 学習データ計算
+  const currentBook = STUDY_BOOKS[selectedBookId];
+  const studyWordList = useMemo(() => {
+    let baseList = [];
+    if (studyMode === 'mistakes') {
+      const allWords = Object.values(STUDY_BOOKS).flatMap((b) => b.words);
+      const filtered = allWords.filter((w) => mistakeWordIds.includes(w.id));
+      baseList = filtered.length > 0 ? filtered : currentBook.words;
+    } else {
+      const startIdx = Math.max(0, Math.min(studyRangeStart - 1, currentBook.words.length - 1));
+      const endIdx = Math.max(startIdx + 1, Math.min(studyRangeEnd, currentBook.words.length));
+      baseList = currentBook.words.slice(startIdx, endIdx);
+    }
+
+    let ordered = [...baseList];
+    if (studyOrder === 'random') {
+      ordered.sort(
+        (a, b) =>
+          ((a.id * 31 + studySessionSeed) % 17) - ((b.id * 31 + studySessionSeed) % 17)
+      );
+    }
+    return ordered.slice(0, Math.max(1, studyQuestionLimit));
+  }, [
+    selectedBookId,
+    studyMode,
+    mistakeWordIds,
+    currentBook,
+    studyRangeStart,
+    studyRangeEnd,
+    studyOrder,
+    studySessionSeed,
+    studyQuestionLimit,
+  ]);
+
+  const activeWord = studyWordList[currentWordIdx % studyWordList.length];
+
+  const activeQuizData = useMemo(() => {
+    if (!activeWord) return { prompt: '', answer: '', choices: [] };
+    if (studyDirection === 'ja-to-en') {
+      const otherWords = currentBook.words
+        .filter((w) => w.id !== activeWord.id)
+        .map((w) => w.word)
+        .slice(0, 3);
+      const choices = [activeWord.word, ...otherWords].sort();
+      return {
+        prompt: activeWord.meaning,
+        answer: activeWord.word,
+        choices,
+      };
+    }
+    return {
+      prompt: activeWord.word,
+      answer: activeWord.meaning,
+      choices: activeWord.choices,
+    };
+  }, [activeWord, studyDirection, currentBook]);
+
+  const handleQuizAnswer = (choice) => {
+    if (selectedChoice !== null) return;
+    setSelectedChoice(choice);
+    const isCorrect = choice === activeQuizData.answer;
+    setStudyStats((prev) => ({
+      correct: prev.correct + (isCorrect ? 1 : 0),
+      total: prev.total + 1,
+    }));
+    if (!isCorrect) {
+      setMistakeWordIds((prev) => Array.from(new Set([...prev, activeWord.id])));
+    } else {
+      setMistakeWordIds((prev) => prev.filter((id) => id !== activeWord.id));
+    }
+  };
+
+  const nextWord = () => {
+    setSelectedChoice(null);
+    setIsFlipped(false);
+    setCurrentWordIdx((prev) => (prev + 1) % studyWordList.length);
+  };
+
+  const formattedDate = `${now.getFullYear()}年${now.getMonth() + 1}月${now.getDate()}日（${todayDayLabel}）`;
+  const formattedTime = `${String(now.getHours()).padStart(2, '0')}:${String(
+    now.getMinutes()
+  ).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
+
+  const activeRoom =
+    visibleRooms.find((r) => r.id === activeRoomId) ||
+    visibleRooms[0] || {
+      id: 'empty-room',
+      category: 'school',
+      name: `${currentUser.grade}${currentUser.className} クラストーク`,
+      subtitle: `${currentUser.school}`,
+      unread: 0,
+      messages: [],
+    };
+  const totalUnreadCount = visibleRooms.reduce((sum, r) => sum + r.unread, 0);
+
+  useEffect(() => {
+    if (activeTab === 'talk' && chatEndRef.current) {
+      chatEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [activeTab, activeRoomId, activeRoom?.messages?.length, mobileChatOpen]);
+
+  const classAdminCount = useMemo(() => {
+    return classMembers.filter((m) => m.status === 'active' && m.roles.includes('CLASS_ADMIN'))
+      .length;
+  }, [classMembers]);
+
+  const handleToggleMemberRole = (memberId, roleToToggle) => {
+    setClassmates((prev) =>
+      prev.map((m) => {
+        if (m.id !== memberId) return m;
+        const hasRole = m.roles.includes(roleToToggle);
+        const nextRoles = hasRole
+          ? m.roles.filter((r) => r !== roleToToggle)
+          : [...m.roles, roleToToggle];
+        return { ...m, roles: nextRoles };
+      })
+    );
+    if (memberId === currentUser.id) {
+      setCurrentUser((prev) => {
+        const hasRole = prev.roles.includes(roleToToggle);
+        const nextRoles = hasRole
+          ? prev.roles.filter((r) => r !== roleToToggle)
+          : [...prev.roles, roleToToggle];
+        return { ...prev, roles: nextRoles };
+      });
+    }
+    showToast('権限を更新しました');
+  };
+
+  const handleExecuteBan = (e) => {
+    e.preventDefault();
+    if (!banTargetMember) return;
+    if (banTargetMember.roles.includes('SUPER_ADMIN')) {
+      showToast('SUPER_ADMIN自身をBANすることはできません', 'error');
+      return;
+    }
+    setClassmates((prev) =>
+      prev.map((m) =>
+        m.id === banTargetMember.id
+          ? { ...m, status: 'banned', banReason: banReasonInput.trim() || '規約違反', roles: [] }
+          : m
+      )
+    );
+    showToast(`${banTargetMember.name}さんを即時BAN・セッション切断しました`);
+    setBanTargetMember(null);
+    setBanReasonInput('');
+  };
+
+  // ログイン / 新規登録画面
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen bg-[#080B12] text-[#F5F5F0] font-sans flex items-center justify-center p-4 relative overflow-hidden">
+        <div className="fixed inset-0 pointer-events-none">
+          <div className="absolute -top-40 -left-40 w-[28rem] h-[28rem] bg-[#16223B]/45 rounded-full blur-3xl" />
+          <div className="absolute top-1/3 -right-32 w-96 h-96 bg-[#C5A059]/10 rounded-full blur-3xl" />
+        </div>
+
+        {toast && (
+          <div className="fixed top-6 right-4 z-50">
+            <div
+              className={`px-4 py-3 rounded-xl backdrop-blur-xl border shadow-2xl flex items-center gap-2.5 text-sm ${
+                toast.type === 'error'
+                  ? 'bg-red-950/90 border-red-400/50 text-red-100'
+                  : 'bg-[#121929]/95 border-[#D4AF37]/50 text-[#F5F5F0]'
+              }`}
+            >
+              <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+              <span>{toast.message}</span>
+            </div>
+          </div>
+        )}
+
+        <div className="relative z-10 w-full max-w-md rounded-2xl bg-[#0F1523]/95 backdrop-blur-xl border border-[#D4AF37]/35 p-6 sm:p-8 shadow-2xl space-y-6">
+          <div className="text-center space-y-2">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-[#1E2942] to-[#0E1422] border border-[#D4AF37]/60 flex items-center justify-center shadow-lg">
+              <span className="text-[#D4AF37] font-serif text-2xl font-semibold">N</span>
+            </div>
+            <h1 className="font-serif tracking-[0.22em] text-xl font-semibold text-[#F5F5F0]">
+              NOVA
+            </h1>
+            <p className="text-xs text-slate-300">山村学園高校 • 学校生活統合プラットフォーム</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 bg-[#080B12] p-1 rounded-xl border border-white/[0.1]">
+            <button
+              type="button"
+              onClick={() => setAuthScreenMode('login')}
+              className={`py-2 rounded-lg text-xs font-medium transition ${
+                authScreenMode === 'login'
+                  ? 'bg-[#D4AF37] text-[#080B12] font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              ログイン
+            </button>
+            <button
+              type="button"
+              onClick={() => setAuthScreenMode('register')}
+              className={`py-2 rounded-lg text-xs font-medium transition ${
+                authScreenMode === 'register'
+                  ? 'bg-[#D4AF37] text-[#080B12] font-semibold'
+                  : 'text-slate-300 hover:text-white'
+              }`}
+            >
+              新規アカウント登録
+            </button>
+          </div>
+
+          {authScreenMode === 'login' ? (
+            <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">学校名</label>
+                <input
+                  type="text"
+                  value={loginSchool}
+                  onChange={(e) => setLoginSchool(e.target.value)}
+                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3.5 py-2 text-xs text-[#F5F5F0] focus:outline-none focus:border-[#D4AF37]"
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">学年</label>
+                  <select
+                    value={loginGrade}
+                    onChange={(e) => setLoginGrade(e.target.value)}
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  >
+                    <option value="">選択</option>
+                    <option value="1年">1年</option>
+                    <option value="2年">2年</option>
+                    <option value="3年">3年</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">クラス</label>
+                  <select
+                    value={loginClassName}
+                    onChange={(e) => setLoginClassName(e.target.value)}
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  >
+                    <option value="">選択</option>
+                    <option value="1組">1組</option>
+                    <option value="2組">2組</option>
+                    <option value="3組">3組</option>
+                    <option value="4組">4組</option>
+                    <option value="5組">5組</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">出席番号</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={loginAttendanceNumber}
+                    onChange={(e) => setLoginAttendanceNumber(e.target.value)}
+                    placeholder="番号"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0] focus:outline-none focus:border-[#D4AF37]"
+                    required
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs text-slate-300 mb-1">パスワード</label>
+                <input
+                  type="password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="パスワードを入力"
+                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3.5 py-2.5 text-sm text-[#F5F5F0] focus:outline-none focus:border-[#D4AF37]"
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#080B12] text-xs font-bold hover:bg-[#e5c149] transition shadow-lg"
+              >
+                ログインする
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
+              <div>
+                <label className="block text-[11px] text-slate-300 mb-1">学校名</label>
+                <input
+                  type="text"
+                  value={regSchool}
+                  onChange={(e) => setRegSchool(e.target.value)}
+                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">学年</label>
+                  <select
+                    value={regGrade}
+                    onChange={(e) => setRegGrade(e.target.value)}
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
+                  >
+                    <option value="1年">1年</option>
+                    <option value="2年">2年</option>
+                    <option value="3年">3年</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">クラス</label>
+                  <select
+                    value={regClassName}
+                    onChange={(e) => setRegClassName(e.target.value)}
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
+                  >
+                    <option value="1組">1組</option>
+                    <option value="2組">2組</option>
+                    <option value="3組">3組</option>
+                    <option value="4組">4組</option>
+                    <option value="5組">5組</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">出席番号</label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={regAttendanceNumber}
+                    onChange={(e) => setRegAttendanceNumber(e.target.value)}
+                    placeholder="番号"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">姓</label>
+                  <input
+                    type="text"
+                    value={regLastName}
+                    onChange={(e) => setRegLastName(e.target.value)}
+                    placeholder="例：谷利"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">名</label>
+                  <input
+                    type="text"
+                    value={regFirstName}
+                    onChange={(e) => setRegFirstName(e.target.value)}
+                    placeholder="例：優樹"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] text-slate-300 mb-1">パスワード</label>
+                <input
+                  type="password"
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder="設定するパスワード"
+                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                  required
+                />
+              </div>
+
+              <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={regAgreedTerms}
+                  onChange={(e) => setRegAgreedTerms(e.target.checked)}
+                  className="rounded border-slate-500 bg-slate-800 text-[#D4AF37]"
+                />
+                <span>利用規約・プライバシーポリシーに同意する</span>
+              </label>
+
+              <button
+                type="submit"
+                className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#080B12] text-xs font-bold hover:bg-[#e5c149] transition shadow-lg"
+              >
+                アカウントを登録して開始
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-[#080B12] text-[#F5F5F0] font-sans selection:bg-[#C5A059]/30 selection:text-[#F5F5F0] pb-28">
+      <div className="fixed inset-0 pointer-events-none overflow-hidden">
+        <div className="absolute -top-40 -left-40 w-[28rem] h-[28rem] bg-[#16223B]/45 rounded-full blur-3xl" />
+        <div className="absolute top-1/3 -right-32 w-96 h-96 bg-[#C5A059]/7 rounded-full blur-3xl" />
+        <div className="absolute bottom-0 left-1/4 w-[36rem] h-72 bg-[#101829]/80 rounded-full blur-3xl" />
+      </div>
+
+      {toast && (
+        <div className="fixed top-20 right-4 z-50">
+          <div
+            className={`px-4 py-3 rounded-xl backdrop-blur-xl border shadow-2xl flex items-center gap-2.5 text-sm ${
+              toast.type === 'error'
+                ? 'bg-red-950/90 border-red-400/50 text-red-100'
+                : 'bg-[#121929]/95 border-[#D4AF37]/50 text-[#F5F5F0]'
+            }`}
+          >
+            <Sparkles className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            <span>{toast.message}</span>
+          </div>
+        </div>
+      )}
+
+      {/* ヘッダー */}
+      <header className="sticky top-0 z-30 bg-[#080B12]/90 backdrop-blur-xl border-b border-white/[0.1]">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1E2942] to-[#0E1422] border border-[#D4AF37]/50 flex items-center justify-center shadow-inner shrink-0">
+              <span className="text-[#D4AF37] font-serif text-lg font-semibold tracking-wider">N</span>
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="font-serif tracking-[0.18em] text-base font-semibold text-[#F5F5F0]">
+                  NOVA
+                </span>
+                <span className="text-xs px-2.5 py-0.5 rounded-md bg-white/[0.06] border border-white/[0.12] text-[#E2E8F0] truncate">
+                  {currentUser.school} {currentUser.grade}
+                  {currentUser.className}
+                </span>
+              </div>
+              <p className="text-xs text-slate-300 truncate mt-0.5">
+                出席番号 {currentUser.attendanceNumber}番 • {currentUser.lastName}{' '}
+                {currentUser.firstName}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <div className="hidden md:flex items-center gap-1.5">
+              {effectiveRoles.length > 0 ? (
+                effectiveRoles.map((r) => <RoleBadge key={r} role={r} />)
+              ) : (
+                <RoleBadge role="STUDENT" />
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setIsAuthenticated(false);
+                setAuthScreenMode('login');
+                showToast('ログアウトしました');
+              }}
+              title="ログアウト"
+              className="p-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-slate-300 hover:text-white transition"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* メインコンテンツ領域 */}
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
+        {activeTab === 'home' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] px-6 py-5 sm:px-8 sm:py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xl">
+              <div>
+                <p className="text-xs font-medium uppercase tracking-[0.18em] text-[#D4AF37] mb-1">
+                  {currentUser.school} • {currentUser.grade}
+                  {currentUser.className}
+                </p>
+                <h1 className="text-xl sm:text-2xl font-normal text-[#F5F5F0] tracking-wide">
+                  {formattedDate}
+                </h1>
+              </div>
+              <div className="flex items-center gap-2.5 bg-[#080B12]/60 px-4 py-2.5 rounded-xl border border-white/[0.08] self-start sm:self-auto">
+                <Clock className="w-4 h-4 text-[#D4AF37]" />
+                <span className="text-2xl sm:text-3xl font-normal tracking-wider font-mono text-[#F5F5F0]">
+                  {formattedTime}
+                </span>
+              </div>
+            </section>
+
+            {/* 時間割セクション */}
+            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-5 sm:p-6 shadow-xl space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-4 border-b border-white/[0.08]">
+                <div className="flex items-center gap-3">
+                  <div className="w-1.5 h-6 bg-[#D4AF37] rounded-full" />
+                  <div>
+                    <h2 className="text-base sm:text-lg font-medium tracking-wide text-[#F5F5F0]">
+                      時間割プレートボード（{currentUser.grade}
+                      {currentUser.className}連動）
+                    </h2>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      {isClassAdmin
+                        ? `${currentUser.school} ${currentUser.grade}${currentUser.className}の専用時間割です。コマをタップすると教科名・担当教員・教室/場所・色・授業変更を編集できます`
+                        : `${currentUser.grade}${currentUser.className}の時間割を表示しています（編集はCLASS_ADMINのみ可能）`}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl bg-[#080B12] p-1 border border-white/[0.1]">
+                    <button
+                      type="button"
+                      onClick={() => setTimetableView('day')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
+                        timetableView === 'day'
+                          ? 'bg-[#D4AF37] text-[#080B12] font-semibold'
+                          : 'text-slate-300 hover:text-[#F5F5F0]'
+                      }`}
+                    >
+                      <List className="w-3.5 h-3.5" />
+                      <span>1日表示</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTimetableView('plate')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium transition flex items-center gap-1.5 ${
+                        timetableView === 'plate'
+                          ? 'bg-[#D4AF37] text-[#080B12] font-semibold'
+                          : 'text-slate-300 hover:text-[#F5F5F0]'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      <span>一週間表示</span>
+                    </button>
+                  </div>
+
+                  {timetableView === 'plate' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setMaxPeriods(maxPeriods === 6 ? 7 : 6)}
+                        className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs text-slate-200 transition"
+                      >
+                        {maxPeriods === 6 ? '+ 7限を表示' : '6限表示に戻す'}
+                      </button>
+                      {isClassAdmin && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={handleClearAllPlates}
+                            className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs text-slate-200 transition flex items-center gap-1"
+                          >
+                            <Eraser className="w-3.5 h-3.5 text-slate-300" />
+                            <span>白紙にする</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleResetDefaultPlates}
+                            className="px-3 py-1.5 rounded-xl bg-[#C5A059]/15 hover:bg-[#C5A059]/25 border border-[#D4AF37]/35 text-xs text-[#F2D272] transition flex items-center gap-1"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>標準時間割を読込</span>
+                          </button>
+                        </>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {timetableView === 'plate' ? (
+                <div className="overflow-x-auto pb-2">
+                  <div className="min-w-[760px]">
+                    <div className="grid grid-cols-[54px_repeat(6,1fr)] gap-2 mb-2">
+                      <div className="text-center text-xs font-medium text-slate-400 py-2">
+                        時限
+                      </div>
+                      {['月', '火', '水', '木', '金', '土'].map((day) => {
+                        const isToday = day === todayDayLabel;
+                        return (
+                          <div
+                            key={day}
+                            className={`text-center py-2 rounded-xl text-xs font-semibold tracking-wider border ${
+                              isToday
+                                ? 'bg-[#D4AF37]/20 border-[#D4AF37]/60 text-[#F5E6B8]'
+                                : 'bg-[#080B12]/70 border-white/[0.08] text-slate-200'
+                            }`}
+                          >
+                            {day}曜{' '}
+                            {isToday && <span className="ml-1 text-[10px] text-[#D4AF37]">●今日</span>}
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div className="space-y-2">
+                      {Array.from({ length: maxPeriods }, (_, idx) => idx + 1).map((period) => (
+                        <div
+                          key={period}
+                          className="grid grid-cols-[54px_repeat(6,1fr)] gap-2 items-stretch"
+                        >
+                          <div className="rounded-xl bg-[#080B12]/70 border border-white/[0.08] flex flex-col items-center justify-center py-2">
+                            <span className="text-sm font-semibold text-[#D4AF37] font-mono">
+                              {period}
+                            </span>
+                            <span className="text-[10px] text-slate-400">限</span>
+                          </div>
+
+                          {['月', '火', '水', '木', '金', '土'].map((day) => {
+                            const lesson = (timetable[day] || []).find(
+                              (item) => item.period === period
+                            );
+                            const colorTheme = PLATE_COLORS[lesson?.color] || PLATE_COLORS.gold;
+
+                            if (!lesson) {
+                              return isClassAdmin ? (
+                                <button
+                                  type="button"
+                                  key={`${day}-${period}`}
+                                  onClick={() => openPlateEditor(day, period)}
+                                  className="min-h-[82px] rounded-xl border border-dashed border-white/[0.12] bg-white/[0.015] hover:bg-white/[0.05] hover:border-[#D4AF37]/50 transition flex flex-col items-center justify-center gap-1 group p-2"
+                                >
+                                  <Plus className="w-4 h-4 text-slate-500 group-hover:text-[#D4AF37] transition" />
+                                  <span className="text-[11px] text-slate-500 group-hover:text-slate-300">
+                                    プレート追加
+                                  </span>
+                                </button>
+                              ) : (
+                                <div
+                                  key={`${day}-${period}`}
+                                  className="min-h-[82px] rounded-xl border border-white/[0.05] bg-white/[0.01] flex items-center justify-center p-2"
+                                >
+                                  <span className="text-[11px] text-slate-600">—</span>
+                                </div>
+                              );
+                            }
+
+                            return (
+                              <div
+                                key={`${day}-${period}`}
+                                onClick={() => isClassAdmin && openPlateEditor(day, period)}
+                                className={`min-h-[82px] rounded-xl border text-left p-2.5 transition relative overflow-hidden flex flex-col justify-between group shadow-md ${colorTheme.bg} ${colorTheme.border} ${
+                                  isClassAdmin
+                                    ? 'cursor-pointer hover:brightness-110 hover:scale-[1.01]'
+                                    : 'cursor-default'
+                                }`}
+                              >
+                                <div
+                                  className={`absolute left-0 top-0 bottom-0 w-1 ${colorTheme.accent}`}
+                                />
+                                <div className="pl-1.5 space-y-1">
+                                  <div className="flex items-start justify-between gap-1">
+                                    <p
+                                      className={`text-xs font-semibold leading-snug line-clamp-2 ${colorTheme.text}`}
+                                    >
+                                      {lesson.subject}
+                                    </p>
+                                    {isClassAdmin && (
+                                      <Edit3 className="w-3 h-3 text-slate-400 opacity-0 group-hover:opacity-100 transition shrink-0 mt-0.5" />
+                                    )}
+                                  </div>
+                                  {lesson.change && (
+                                    <span className="inline-block px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-500/25 text-amber-200 border border-amber-400/50">
+                                      {lesson.change.type}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="pl-1.5 pt-1.5 flex items-center justify-between gap-1 text-[11px] text-slate-300">
+                                  <span className="truncate">{lesson.room}</span>
+                                  <span className="text-[10px] text-slate-400 truncate max-w-[55%]">
+                                    {lesson.teacher}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedDay(todayDayLabel === '日' ? '月' : todayDayLabel)}
+                        className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#C5A059]/20 text-[#F2D272] border border-[#D4AF37]/40 hover:bg-[#C5A059]/30 transition mr-1"
+                      >
+                        今日
+                      </button>
+                      {['月', '火', '水', '木', '金', '土', '日'].map((day) => (
+                        <button
+                          key={day}
+                          type="button"
+                          onClick={() => setSelectedDay(day)}
+                          className={`w-9 h-9 rounded-xl text-xs font-medium transition ${
+                            selectedDay === day
+                              ? 'bg-[#D4AF37] text-[#080B12] font-bold shadow'
+                              : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.09] hover:text-[#F5F5F0]'
+                          }`}
+                        >
+                          {day}
+                        </button>
+                      ))}
+                    </div>
+                    {isClassAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openPlateEditor(selectedDay, (timetable[selectedDay]?.length || 0) + 1)
+                        }
+                        className="px-3 py-1.5 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-xs text-slate-200 flex items-center gap-1"
+                      >
+                        <Plus className="w-3.5 h-3.5 text-[#D4AF37]" />
+                        <span>{selectedDay}曜にコマ追加</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {timetable[selectedDay]?.length > 0 ? (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {timetable[selectedDay].map((lesson) => {
+                        const colorTheme = PLATE_COLORS[lesson.color] || PLATE_COLORS.gold;
+                        return (
+                          <div
+                            key={lesson.period}
+                            onClick={() => isClassAdmin && openPlateEditor(selectedDay, lesson.period)}
+                            className={`p-4 rounded-xl border transition flex items-center justify-between gap-3 relative overflow-hidden ${colorTheme.bg} ${colorTheme.border} ${
+                              isClassAdmin ? 'cursor-pointer hover:brightness-110' : 'cursor-default'
+                            }`}
+                          >
+                            <div
+                              className={`absolute left-0 top-0 bottom-0 w-1.5 ${colorTheme.accent}`}
+                            />
+                            <div className="flex items-center gap-3.5 min-w-0 pl-1">
+                              <div className="w-10 h-10 rounded-xl bg-[#080B12]/70 border border-white/[0.1] flex flex-col items-center justify-center shrink-0">
+                                <span className="text-[10px] text-slate-400 leading-none">限</span>
+                                <span className="text-sm font-bold text-[#D4AF37] leading-tight">
+                                  {lesson.period}
+                                </span>
+                              </div>
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className={`font-semibold text-sm truncate ${colorTheme.text}`}>
+                                    {lesson.subject}
+                                  </p>
+                                  {lesson.change && (
+                                    <span className="px-2 py-0.5 text-[10px] font-semibold rounded bg-amber-500/25 text-amber-200 border border-amber-400/50">
+                                      {lesson.change.type}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-xs text-slate-200 mt-1 truncate">
+                                  {lesson.teacher} • {lesson.room}
+                                </p>
+                                {lesson.change && (
+                                  <p className="text-xs text-amber-200 mt-1">※ {lesson.change.note}</p>
+                                )}
+                              </div>
+                            </div>
+                            {isClassAdmin && <Edit3 className="w-4 h-4 text-slate-400 shrink-0" />}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="py-10 text-center text-sm text-slate-300 bg-white/[0.02] rounded-xl border border-white/[0.08]">
+                      {selectedDay}曜日の時間割プレートは登録されていません
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+
+            {/* 下段3カラム */}
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <section className="lg:col-span-1 rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-5 sm:p-6 flex flex-col justify-between shadow-xl">
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-1.5 h-4 bg-[#D4AF37] rounded-full" />
+                      <h3 className="text-sm font-semibold text-[#F5F5F0]">未完了の課題</h3>
+                    </div>
+                    <span className="text-xs font-medium text-[#F2D272] bg-[#C5A059]/15 border border-[#D4AF37]/30 px-2.5 py-0.5 rounded-full">
+                      残り {visibleTasks.filter((t) => !t.completed).length}件
+                    </span>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {visibleTasks.map((task) => (
+                      <div
+                        key={task.id}
+                        onClick={() => toggleTask(task.id)}
+                        className={`p-3.5 rounded-xl border cursor-pointer transition flex items-start gap-3 ${
+                          task.completed
+                            ? 'bg-white/[0.01] border-white/[0.05] opacity-55'
+                            : 'bg-[#141C2E]/80 border-white/[0.1] hover:border-[#D4AF37]/45'
+                        }`}
+                      >
+                        {task.completed ? (
+                          <CheckCircle2 className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+                        ) : (
+                          <Circle className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs font-medium leading-relaxed ${
+                              task.completed ? 'line-through text-slate-400' : 'text-[#F5F5F0]'
+                            }`}
+                          >
+                            {task.title}
+                          </p>
+                          <div className="flex items-center gap-2 mt-1.5">
+                            <span className="text-[11px] text-slate-300">{task.due}</span>
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-white/[0.07] text-slate-200">
+                              {task.source === 'PERSONAL' ? '個人' : 'Admin配信'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <form onSubmit={handleAddTask} className="mt-4 pt-4 border-t border-white/[0.08] space-y-2.5">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={newTaskTitle}
+                      onChange={(e) => setNewTaskTitle(e.target.value)}
+                      placeholder="課題を追加..."
+                      className="flex-1 bg-[#080B12]/80 border border-white/[0.12] rounded-xl px-3 py-2 text-xs text-[#F5F5F0] placeholder-slate-400 focus:outline-none focus:border-[#D4AF37]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3.5 py-2 rounded-xl bg-[#D4AF37] text-[#080B12] text-xs font-semibold hover:bg-[#e5c149] transition"
+                    >
+                      追加
+                    </button>
+                  </div>
+                  {isClassAdmin && (
+                    <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={newTaskIsClassWide}
+                        onChange={(e) => setNewTaskIsClassWide(e.target.checked)}
+                        className="rounded border-slate-500 bg-slate-800 text-[#D4AF37]"
+                      />
+                      <span>
+                        CLASS_ADMINとして{currentUser.grade}
+                        {currentUser.className}全員に配信
+                      </span>
+                    </label>
+                  )}
+                </form>
+              </section>
+
+              <section className="lg:col-span-1 rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-5 sm:p-6 shadow-xl">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-1.5 h-4 bg-[#D4AF37] rounded-full" />
+                    <h3 className="text-sm font-semibold text-[#F5F5F0]">未読トーク</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('talk')}
+                    className="text-xs font-medium text-[#F2D272] hover:underline"
+                  >
+                    すべて見る
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {visibleRooms
+                    .filter((r) => r.unread > 0)
+                    .map((room) => {
+                      const lastMsg = room.messages[room.messages.length - 1];
+                      return (
+                        <div
+                          key={room.id}
+                          onClick={() => {
+                            setActiveRoomId(room.id);
+                            setMobileChatOpen(true);
+                            setActiveTab('talk');
+                          }}
+                          className="p-3.5 rounded-xl bg-[#141C2E]/80 border border-white/[0.1] hover:border-[#D4AF37]/45 cursor-pointer transition"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <p className="text-xs font-semibold text-[#F5F5F0] truncate">{room.name}</p>
+                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-[#D4AF37] text-[#080B12]">
+                              {room.unread}
+                            </span>
+                          </div>
+                          {lastMsg && (
+                            <p className="text-xs text-slate-300 truncate mt-1.5">
+                              {lastMsg.sender}: {lastMsg.text}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  {visibleRooms.filter((r) => r.unread > 0).length === 0 && (
+                    <p className="text-xs text-slate-300 py-6 text-center">未読メッセージはありません</p>
+                  )}
+                </div>
+              </section>
+
+              <section className="lg:col-span-1 rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-5 sm:p-6 shadow-xl">
+                <div className="flex items-center justify-between mb-4">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-1.5 h-4 bg-[#D4AF37] rounded-full" />
+                    <h3 className="text-sm font-semibold text-[#F5F5F0]">お知らせ</h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('board')}
+                    className="text-xs font-medium text-[#F2D272] hover:underline"
+                  >
+                    掲示板へ
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {visiblePosts.slice(0, 3).map((post) => (
+                    <div
+                      key={post.id}
+                      onClick={() => {
+                        setBoardTab(post.board);
+                        setActiveTab('board');
+                      }}
+                      className="p-3.5 rounded-xl bg-[#141C2E]/80 border border-white/[0.1] hover:border-[#D4AF37]/45 cursor-pointer transition"
+                    >
+                      <div className="flex items-center gap-2 mb-1.5">
+                        <span className="text-[10px] font-medium px-2 py-0.5 rounded bg-[#C5A059]/20 text-[#F2D272]">
+                          {post.board === 'school' ? '学校' : '学年'}
+                        </span>
+                        <span className="text-[11px] text-slate-300">{post.date.split(' ')[0]}</span>
+                      </div>
+                      <p className="text-xs font-medium text-[#F5F5F0] line-clamp-2 leading-relaxed">
+                        {post.title}
+                      </p>
+                    </div>
+                  ))}
+                  {visiblePosts.length === 0 && (
+                    <p className="text-xs text-slate-400 py-6 text-center">
+                      まだお知らせはありません
+                    </p>
+                  )}
+                </div>
+              </section>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'talk' && (
+          <div className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl h-[calc(100vh-11rem)] min-h-[520px] flex">
+            <div
+              className={`w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
+                mobileChatOpen ? 'hidden md:flex' : 'flex'
+              }`}
+            >
+              <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold text-[#F5F5F0]">トーク一覧</h2>
+              </div>
+
+              <div className="flex-1 overflow-y-auto p-3 space-y-5">
+                <div>
+                  <p className="px-2 text-[11px] font-semibold tracking-wider text-[#D4AF37] uppercase mb-1.5">
+                    1. 学校（クラス・管理）
+                  </p>
+                  <div className="space-y-1">
+                    {visibleRooms
+                      .filter((r) => r.category === 'school')
+                      .map((room) => (
+                        <button
+                          type="button"
+                          key={room.id}
+                          onClick={() => {
+                            setActiveRoomId(room.id);
+                            setMobileChatOpen(true);
+                            setRooms((prev) =>
+                              prev.map((item) => (item.id === room.id ? { ...item, unread: 0 } : item))
+                            );
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
+                            activeRoomId === room.id
+                              ? 'bg-[#C5A059]/20 border border-[#D4AF37]/45'
+                              : 'hover:bg-white/[0.04] border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#F5F5F0] truncate">{room.name}</p>
+                            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {room.subtitle}
+                            </p>
+                          </div>
+                          {room.unread > 0 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#D4AF37] text-[#080B12] shrink-0">
+                              {room.unread}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="px-2 flex items-center justify-between mb-1.5">
+                    <p className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
+                      2. グループ
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setShowCreateGroupModal(true)}
+                      className="text-[11px] text-[#D4AF37] hover:underline flex items-center gap-0.5 font-medium"
+                    >
+                      <Plus className="w-3 h-3" />
+                      <span>作成</span>
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    {visibleRooms
+                      .filter((r) => r.category === 'group')
+                      .map((room) => (
+                        <button
+                          type="button"
+                          key={room.id}
+                          onClick={() => {
+                            setActiveRoomId(room.id);
+                            setMobileChatOpen(true);
+                            setRooms((prev) =>
+                              prev.map((item) => (item.id === room.id ? { ...item, unread: 0 } : item))
+                            );
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
+                            activeRoomId === room.id
+                              ? 'bg-[#C5A059]/20 border border-[#D4AF37]/45'
+                              : 'hover:bg-white/[0.04] border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#F5F5F0] truncate">{room.name}</p>
+                            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {room.subtitle}
+                            </p>
+                          </div>
+                          {room.unread > 0 && (
+                            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-[#D4AF37] text-[#080B12] shrink-0">
+                              {room.unread}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    {visibleRooms.filter((r) => r.category === 'group').length === 0 && (
+                      <p className="px-2 text-[11px] text-slate-500">
+                        グループはまだありません（「作成」から作成可能）
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="px-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase mb-1.5">
+                    3. 友達
+                  </p>
+                  <div className="px-1 mb-2">
+                    <div className="relative">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2" />
+                      <input
+                        type="text"
+                        value={friendSearchQuery}
+                        onChange={(e) => setFriendSearchQuery(e.target.value)}
+                        placeholder="同校の生徒を検索・友達追加..."
+                        className="w-full bg-[#080B12]/80 border border-white/[0.1] rounded-lg pl-8 pr-2.5 py-1.5 text-xs text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    {visibleRooms
+                      .filter(
+                        (r) => r.category === 'friend' && r.name.includes(friendSearchQuery)
+                      )
+                      .map((room) => (
+                        <button
+                          type="button"
+                          key={room.id}
+                          onClick={() => {
+                            setActiveRoomId(room.id);
+                            setMobileChatOpen(true);
+                          }}
+                          className={`w-full text-left p-2.5 rounded-xl transition flex items-center justify-between gap-2 ${
+                            activeRoomId === room.id
+                              ? 'bg-[#C5A059]/20 border border-[#D4AF37]/45'
+                              : 'hover:bg-white/[0.04] border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[#F5F5F0] truncate">{room.name}</p>
+                            <p className="text-[11px] text-slate-400 truncate mt-0.5">
+                              {room.subtitle}
+                            </p>
+                          </div>
+                        </button>
+                      ))}
+                    {schoolMembers
+                      .filter(
+                        (m) =>
+                          m.id !== currentUser.id &&
+                          (friendSearchQuery.trim() === '' ||
+                            m.name.includes(friendSearchQuery.trim())) &&
+                          !visibleRooms.some((r) => r.category === 'friend' && r.name === m.name)
+                      )
+                      .map((candidate) => (
+                        <div
+                          key={candidate.id}
+                          className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[#F5F5F0] truncate">
+                              {candidate.name}
+                            </p>
+                            <p className="text-[10px] text-slate-400">
+                              {candidate.grade || '1年'}
+                              {candidate.className || '5組'} {candidate.number}番
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const school = getSchoolKey(currentUser.school);
+                              const newRoom = {
+                                id: `room-friend-${candidate.id}-${currentUser.id}`,
+                                category: 'friend',
+                                school,
+                                memberIds: [currentUser.id, candidate.id],
+                                name: candidate.name,
+                                subtitle: `${candidate.grade || '1年'}${candidate.className || '5組'} • 友達`,
+                                unread: 0,
+                                messages: [],
+                              };
+                              setRooms((prev) => [...prev, newRoom]);
+                              setActiveRoomId(newRoom.id);
+                              setMobileChatOpen(true);
+                              setFriendSearchQuery('');
+                              showToast(`${candidate.name}さんを友達に追加しました`);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#080B12] text-[10px] font-semibold shrink-0"
+                          >
+                            友達追加
+                          </button>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="px-2 text-[11px] font-semibold tracking-wider text-slate-400 uppercase mb-1.5">
+                    4. フレンド申請 ({visibleFriendRequests.length})
+                  </p>
+                  <div className="space-y-1.5">
+                    {visibleFriendRequests.map((req) => (
+                      <div
+                        key={req.id}
+                        className="p-2.5 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-medium text-[#F5F5F0] truncate">{req.name}</p>
+                          <p className="text-[10px] text-slate-400">{req.gradeClass}</p>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleFriendRequestAction(req.id, true)}
+                            className="p-1.5 rounded-lg bg-[#D4AF37] text-[#07090F] hover:bg-[#e5c149]"
+                            title="承認"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleFriendRequestAction(req.id, false)}
+                            className="p-1.5 rounded-lg bg-white/[0.06] text-slate-300 hover:bg-white/[0.12]"
+                            title="拒否"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    {visibleFriendRequests.length === 0 && (
+                      <p className="px-2 text-[11px] text-slate-500">新しい申請はありません</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className={`flex-1 flex flex-col bg-[#0B0F1A]/40 ${
+                mobileChatOpen ? 'flex' : 'hidden md:flex'
+              }`}
+            >
+              <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => setMobileChatOpen(false)}
+                    className="md:hidden p-1.5 rounded-lg bg-white/[0.05] text-slate-300"
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </button>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-[#F5F5F0] truncate">{activeRoom.name}</h3>
+                    <p className="text-[11px] text-slate-400 truncate">{activeRoom.subtitle}</p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {activeRoom.hasElection && classAdminCount === 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setShowElectionModal(true)}
+                      className="px-3 py-1.5 rounded-lg bg-[#C5A059]/15 border border-[#C5A059]/40 text-[#D4AF37] text-xs font-medium hover:bg-[#C5A059]/25 transition flex items-center gap-1.5"
+                    >
+                      <Award className="w-3.5 h-3.5" />
+                      <span>CLASS_ADMIN選挙</span>
+                    </button>
+                  )}
+
+                  {(activeRoom.category === 'friend' || activeRoom.category === 'group') && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveCall({ type: 'audio', target: activeRoom.name, status: 'connected' })
+                        }
+                        className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200 transition"
+                        title="音声通話"
+                      >
+                        <Phone className="w-4 h-4 text-[#D4AF37]" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setActiveCall({ type: 'video', target: activeRoom.name, status: 'connected' })
+                        }
+                        className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.1] border border-white/[0.08] text-slate-200 transition"
+                        title="ビデオ通話"
+                      >
+                        <Video className="w-4 h-4 text-[#D4AF37]" />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {activeRoom.note && (
+                <div className="px-4 py-2 bg-[#C5A059]/10 border-b border-[#C5A059]/20 text-[11px] text-[#D4AF37]">
+                  {activeRoom.note}
+                </div>
+              )}
+
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">
+                {activeRoom.messages.length === 0 && (
+                  <p className="text-xs text-slate-400 text-center py-10">
+                    まだメッセージはありません。最初のメッセージを送信しましょう。
+                  </p>
+                )}
+                {activeRoom.messages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col ${msg.isMe ? 'items-end' : 'items-start'}`}
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-[11px] text-slate-400">{msg.sender}</span>
+                      {msg.role && msg.role !== 'STUDENT' && <RoleBadge role={msg.role} />}
+                    </div>
+                    <div
+                      className={`max-w-[80%] sm:max-w-md px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
+                        msg.isMe
+                          ? 'bg-gradient-to-br from-[#C5A059] to-[#A8843E] text-[#07090F] font-medium rounded-tr-sm shadow-lg'
+                          : 'bg-[#151C2E] border border-white/[0.07] text-[#F5F5F0] rounded-tl-sm'
+                      }`}
+                    >
+                      {msg.text}
+                    </div>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="text-[10px] text-slate-500">{msg.time}</span>
+                      {msg.isMe ? (
+                        <button
+                          type="button"
+                          onClick={() => handleUnsendMessage(msg.id)}
+                          className="text-[10px] text-slate-500 hover:text-amber-300 transition"
+                        >
+                          送信取り消し
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            showToast('このメッセージを管理者（SCHOOL_ADMIN / SUPER_ADMIN）に通報しました')
+                          }
+                          className="text-[10px] text-slate-500 hover:text-red-400 transition"
+                        >
+                          通報
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                <div ref={chatEndRef} />
+              </div>
+
+              <form
+                onSubmit={handleSendMessage}
+                className="p-3 sm:p-4 border-t border-white/[0.07] bg-[#090D16]/80 flex items-center gap-2"
+              >
+                <input
+                  type="text"
+                  value={messageInput}
+                  onChange={(e) => setMessageInput(e.target.value)}
+                  placeholder={`${activeRoom.name} にメッセージを送信...`}
+                  className="flex-1 bg-white/[0.04] border border-white/[0.08] rounded-xl px-4 py-2.5 text-sm text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#C5A059]/50"
+                />
+                <button
+                  type="submit"
+                  className="p-2.5 rounded-xl bg-[#D4AF37] text-[#07090F] hover:bg-[#e5c149] transition shadow-lg"
+                >
+                  <Send className="w-4 h-4" />
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'study' && (
+          <div className="space-y-6">
+            <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {Object.values(STUDY_BOOKS).map((book) => {
+                const active = selectedBookId === book.id;
+                return (
+                  <button
+                    type="button"
+                    key={book.id}
+                    onClick={() => {
+                      setSelectedBookId(book.id);
+                      setCurrentWordIdx(0);
+                      setSelectedChoice(null);
+                      setIsFlipped(false);
+                    }}
+                    className={`p-4 rounded-2xl border text-left transition ${
+                      active
+                        ? 'bg-gradient-to-br from-[#182136] to-[#0D121F] border-[#D4AF37] shadow-lg shadow-[#D4AF37]/5'
+                        : 'bg-[#0D121F]/70 border-white/[0.07] hover:border-white/[0.15]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between mb-1.5">
+                      <BookOpen
+                        className={`w-4 h-4 ${active ? 'text-[#D4AF37]' : 'text-slate-400'}`}
+                      />
+                      <span className="text-[10px] text-slate-400">全{book.totalWords}語</span>
+                    </div>
+                    <p className="text-sm font-medium text-[#F5F5F0] truncate">{book.title}</p>
+                    <p className="text-[11px] text-slate-400 mt-0.5 truncate">{book.category}</p>
+                  </button>
+                );
+              })}
+            </section>
+
+            <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-5 border-b border-white/[0.07]">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {[
+                    { id: 'quiz', label: '4択問題' },
+                    { id: 'flashcard', label: 'フラッシュカード' },
+                    { id: 'mistakes', label: `間違えた問題の復習 (${mistakeWordIds.length})` },
+                    { id: 'search', label: '単語検索' },
+                  ].map((m) => (
+                    <button
+                      type="button"
+                      key={m.id}
+                      onClick={() => {
+                        setStudyMode(m.id);
+                        setCurrentWordIdx(0);
+                        setSelectedChoice(null);
+                        setIsFlipped(false);
+                      }}
+                      className={`px-3.5 py-1.5 rounded-xl text-xs font-medium transition ${
+                        studyMode === m.id
+                          ? 'bg-[#D4AF37] text-[#07090F] font-semibold'
+                          : 'bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="text-xs text-slate-400">
+                  本日の正答率:{' '}
+                  <span className="text-[#D4AF37] font-semibold">
+                    {studyStats.total > 0
+                      ? `${Math.round((studyStats.correct / studyStats.total) * 100)}%`
+                      : '0%'}
+                  </span>{' '}
+                  ({studyStats.correct}/{studyStats.total})
+                </div>
+              </div>
+
+              {studyMode !== 'search' && (
+                <div className="py-3.5 px-4 mt-4 rounded-xl bg-[#080B12]/70 border border-white/[0.08] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="space-y-1">
+                    <label className="block text-[11px] text-slate-400">出題範囲 (No.)</label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={1}
+                        max={currentBook.words.length}
+                        value={studyRangeStart}
+                        onChange={(e) => {
+                          setStudyRangeStart(Number(e.target.value) || 1);
+                          setCurrentWordIdx(0);
+                          setSelectedChoice(null);
+                        }}
+                        className="w-16 bg-[#131929] border border-white/[0.12] rounded-lg px-2 py-1 text-[#F5F5F0]"
+                      />
+                      <span className="text-slate-400">〜</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={currentBook.words.length}
+                        value={studyRangeEnd}
+                        onChange={(e) => {
+                          setStudyRangeEnd(Number(e.target.value) || currentBook.words.length);
+                          setCurrentWordIdx(0);
+                          setSelectedChoice(null);
+                        }}
+                        className="w-16 bg-[#131929] border border-white/[0.12] rounded-lg px-2 py-1 text-[#F5F5F0]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] text-slate-400">出題数</label>
+                    <select
+                      value={studyQuestionLimit}
+                      onChange={(e) => {
+                        setStudyQuestionLimit(Number(e.target.value));
+                        setCurrentWordIdx(0);
+                        setSelectedChoice(null);
+                      }}
+                      className="w-full bg-[#131929] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[#F5F5F0]"
+                    >
+                      <option value={3}>3問</option>
+                      <option value={5}>5問（全範囲）</option>
+                      <option value={10}>10問</option>
+                      <option value={20}>20問</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] text-slate-400">出題方向</label>
+                    <select
+                      value={studyDirection}
+                      onChange={(e) => {
+                        setStudyDirection(e.target.value);
+                        setSelectedChoice(null);
+                        setIsFlipped(false);
+                      }}
+                      className="w-full bg-[#131929] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[#F5F5F0]"
+                    >
+                      <option value="en-to-ja">単語 → 意味</option>
+                      <option value="ja-to-en">意味 → 単語</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <label className="block text-[11px] text-slate-400">出題順</label>
+                    <select
+                      value={studyOrder}
+                      onChange={(e) => {
+                        setStudyOrder(e.target.value);
+                        setStudySessionSeed((s) => s + 1);
+                        setCurrentWordIdx(0);
+                        setSelectedChoice(null);
+                      }}
+                      className="w-full bg-[#131929] border border-white/[0.12] rounded-lg px-2.5 py-1.5 text-[#F5F5F0]"
+                    >
+                      <option value="sequential">番号順（順番通り）</option>
+                      <option value="random">ランダム出題</option>
+                    </select>
+                  </div>
+                </div>
+              )}
+
+              {studyMode === 'search' ? (
+                <div className="pt-5 space-y-4">
+                  <div className="relative">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                    <input
+                      type="text"
+                      value={wordSearchQuery}
+                      onChange={(e) => setWordSearchQuery(e.target.value)}
+                      placeholder={`${currentBook.title} の単語・意味を検索...`}
+                      className="w-full bg-white/[0.04] border border-white/[0.09] rounded-xl pl-10 pr-4 py-2.5 text-sm text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#C5A059]/50"
+                    />
+                  </div>
+                  <div className="divide-y divide-white/[0.06]">
+                    {currentBook.words
+                      .filter(
+                        (w) =>
+                          w.word.toLowerCase().includes(wordSearchQuery.toLowerCase()) ||
+                          w.meaning.includes(wordSearchQuery)
+                      )
+                      .map((w) => (
+                        <div key={w.id} className="py-3 flex items-center justify-between gap-4">
+                          <div>
+                            <p className="text-sm font-medium text-[#D4AF37]">{w.word}</p>
+                            <p className="text-xs text-slate-300 mt-0.5">{w.meaning}</p>
+                          </div>
+                          <p className="text-xs text-slate-400 hidden sm:block max-w-xs truncate">
+                            {w.example}
+                          </p>
+                        </div>
+                      ))}
+                  </div>
+                </div>
+              ) : studyMode === 'flashcard' ? (
+                <div className="pt-6 max-w-lg mx-auto text-center space-y-5">
+                  <div
+                    onClick={() => setIsFlipped(!isFlipped)}
+                    className="h-56 rounded-2xl bg-gradient-to-br from-[#141C2E] to-[#0B0F1A] border border-[#C5A059]/40 p-6 flex flex-col items-center justify-center cursor-pointer hover:border-[#D4AF37] transition shadow-xl"
+                  >
+                    <span className="text-[11px] uppercase tracking-widest text-[#C5A059] mb-3">
+                      {isFlipped ? '意味・例文' : `${currentBook.title} • タップで裏返す`}
+                    </span>
+                    {!isFlipped ? (
+                      <p className="text-3xl font-serif font-medium text-[#F5F5F0] tracking-wide">
+                        {activeQuizData.prompt}
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        <p className="text-xl font-medium text-[#D4AF37]">{activeQuizData.answer}</p>
+                        <p className="text-xs text-slate-300 italic">{activeWord.example}</p>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setIsFlipped(!isFlipped)}
+                      className="px-4 py-2 rounded-xl bg-white/[0.05] border border-white/[0.1] text-xs text-slate-200 hover:bg-white/[0.1]"
+                    >
+                      カードをめくる
+                    </button>
+                    <button
+                      type="button"
+                      onClick={nextWord}
+                      className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold hover:bg-[#e5c149]"
+                    >
+                      次の単語へ
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="pt-6 max-w-xl mx-auto space-y-6">
+                  <div className="text-center space-y-2">
+                    <span className="text-[11px] tracking-widest text-[#C5A059]">
+                      {currentBook.title} • 第 {(currentWordIdx % studyWordList.length) + 1} /{' '}
+                      {studyWordList.length} 問
+                    </span>
+                    <h3 className="text-3xl font-serif font-medium text-[#F5F5F0] tracking-wide py-2">
+                      {activeQuizData.prompt}
+                    </h3>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-2.5">
+                    {activeQuizData.choices.map((choice, idx) => {
+                      const isSelected = selectedChoice === choice;
+                      const isCorrect = choice === activeQuizData.answer;
+                      let btnStyle =
+                        'bg-white/[0.03] border-white/[0.08] hover:border-[#C5A059]/40 text-[#F5F5F0]';
+                      if (selectedChoice !== null) {
+                        if (isCorrect) {
+                          btnStyle = 'bg-emerald-950/60 border-emerald-400/60 text-emerald-200';
+                        } else if (isSelected) {
+                          btnStyle = 'bg-red-950/60 border-red-400/60 text-red-200';
+                        } else {
+                          btnStyle = 'bg-white/[0.01] border-white/[0.04] text-slate-500';
+                        }
+                      }
+
+                      return (
+                        <button
+                          type="button"
+                          key={idx}
+                          onClick={() => handleQuizAnswer(choice)}
+                          className={`w-full p-3.5 rounded-xl border text-left text-sm transition flex items-center justify-between ${btnStyle}`}
+                        >
+                          <span>{choice}</span>
+                          {selectedChoice !== null && isCorrect && (
+                            <Check className="w-4 h-4 text-emerald-400" />
+                          )}
+                          {selectedChoice !== null && isSelected && !isCorrect && (
+                            <X className="w-4 h-4 text-red-400" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {selectedChoice !== null && (
+                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-4">
+                      <p className="text-xs text-slate-300 italic">{activeWord.example}</p>
+                      <button
+                        type="button"
+                        onClick={nextWord}
+                        className="px-4 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold shrink-0 hover:bg-[#e5c149]"
+                      >
+                        次へ進む
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'schedule' && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <section className="lg:col-span-2 rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl space-y-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-1 h-5 bg-[#D4AF37] rounded-full" />
+                  <h2 className="text-base font-medium text-[#F5F5F0]">
+                    学校・学年・クラス・個人予定
+                  </h2>
+                </div>
+                <span className="text-xs text-slate-400">
+                  {now.getFullYear()}年{now.getMonth() + 1}月
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {visibleEvents
+                  .slice()
+                  .sort((a, b) => a.date.localeCompare(b.date))
+                  .map((ev) => {
+                    const scopeBadge = {
+                      SCHOOL: {
+                        label: '学校全体',
+                        cls: 'bg-amber-500/20 text-amber-300 border-amber-400/30',
+                      },
+                      GRADE: {
+                        label: `${ev.grade || currentUser.grade}全体`,
+                        cls: 'bg-sky-500/20 text-sky-300 border-sky-400/30',
+                      },
+                      CLASS: {
+                        label: `${ev.grade || currentUser.grade}${ev.className || currentUser.className}`,
+                        cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/30',
+                      },
+                      PERSONAL: {
+                        label: '個人予定',
+                        cls: 'bg-slate-700/50 text-slate-300 border-slate-600/40',
+                      },
+                    }[ev.scope];
+
+                    return (
+                      <div
+                        key={ev.id}
+                        className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07] flex items-start justify-between gap-3"
+                      >
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-mono text-[#D4AF37]">{ev.date}</span>
+                            <span className="text-xs text-slate-400">{ev.time}</span>
+                            <span className={`text-[10px] px-2 py-0.5 rounded border ${scopeBadge.cls}`}>
+                              {scopeBadge.label}
+                            </span>
+                          </div>
+                          <p className="text-sm font-medium text-[#F5F5F0]">{ev.title}</p>
+                          <p className="text-xs text-slate-400">{ev.note}</p>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </section>
+
+            <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl h-fit">
+              <h3 className="text-sm font-medium text-[#F5F5F0] mb-4 flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#D4AF37]" />
+                <span>新しい予定を追加</span>
+              </h3>
+
+              <form onSubmit={handleAddEvent} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">日付</label>
+                  <input
+                    type="date"
+                    value={selectedDate}
+                    onChange={(e) => setSelectedDate(e.target.value)}
+                    className="w-full bg-white/[0.04] border border-white/[0.09] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">時刻</label>
+                  <input
+                    type="time"
+                    value={newEventTime}
+                    onChange={(e) => setNewEventTime(e.target.value)}
+                    className="w-full bg-white/[0.04] border border-white/[0.09] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">予定タイトル</label>
+                  <input
+                    type="text"
+                    value={newEventTitle}
+                    onChange={(e) => setNewEventTitle(e.target.value)}
+                    placeholder="例：英単語テスト / 部活ミーティング"
+                    className="w-full bg-white/[0.04] border border-white/[0.09] rounded-xl px-3 py-2 text-xs text-[#F5F5F0] placeholder-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs text-slate-400 mb-1">公開・配信範囲</label>
+                  <select
+                    value={isAnyAdmin ? newEventScope : 'PERSONAL'}
+                    onChange={(e) => setNewEventScope(e.target.value)}
+                    disabled={!isAnyAdmin}
+                    className="w-full bg-[#131929] border border-white/[0.09] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                  >
+                    <option value="PERSONAL">個人予定（自分のみ表示）</option>
+                    {isAnyAdmin && (
+                      <>
+                        <option value="CLASS">
+                          {currentUser.grade}
+                          {currentUser.className} 全体に配信 (CLASS_ADMIN)
+                        </option>
+                        <option value="GRADE">
+                          {currentUser.grade} 全体に配信 (GRADE_ADMIN)
+                        </option>
+                        <option value="SCHOOL">
+                          {currentUser.school} 全体に配信 (SCHOOL_ADMIN)
+                        </option>
+                      </>
+                    )}
+                  </select>
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold hover:bg-[#e5c149] transition"
+                >
+                  予定を登録する
+                </button>
+              </form>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'board' && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2 bg-[#0D121F]/80 p-1.5 rounded-xl border border-white/[0.08]">
+                <button
+                  type="button"
+                  onClick={() => setBoardTab('school')}
+                  className={`px-4 py-2 rounded-lg text-xs font-medium transition ${
+                    boardTab === 'school'
+                      ? 'bg-[#D4AF37] text-[#07090F] font-semibold'
+                      : 'text-slate-300 hover:text-[#F5F5F0]'
+                  }`}
+                >
+                  学校掲示板
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBoardTab('grade')}
+                  className={`px-4 py-2 rounded-lg text-xs font-medium transition ${
+                    boardTab === 'grade'
+                      ? 'bg-[#D4AF37] text-[#07090F] font-semibold'
+                      : 'text-slate-300 hover:text-[#F5F5F0]'
+                  }`}
+                >
+                  学年掲示板（1年）
+                </button>
+              </div>
+
+              {isAnyAdmin ? (
+                <button
+                  type="button"
+                  onClick={() => setShowNewPostModal(true)}
+                  className="px-4 py-2.5 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold hover:bg-[#e5c149] transition flex items-center gap-1.5 shadow-lg"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>新規お知らせ投稿</span>
+                </button>
+              ) : (
+                <span className="text-xs text-slate-400 bg-white/[0.03] px-3 py-2 rounded-xl border border-white/[0.06]">
+                  一般生徒は閲覧専用です（Admin権限で投稿可能）
+                </span>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {visiblePosts
+                .filter((p) => p.board === boardTab)
+                .map((post) => {
+                  const isMyPost = post.author === `${currentUser.lastName} ${currentUser.firstName}`;
+                  const canDelete = isMyPost || isAnyAdmin;
+
+                  return (
+                    <article
+                      key={post.id}
+                      className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {post.pinned && (
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-[#C5A059]/20 text-[#D4AF37] border border-[#C5A059]/40">
+                                重要
+                              </span>
+                            )}
+                            <RoleBadge role={post.authorRole} />
+                            <span className="text-xs text-slate-400">{post.author}</span>
+                            <span className="text-[11px] text-slate-500">• {post.date}</span>
+                          </div>
+                          <h3 className="text-base font-medium text-[#F5F5F0] pt-1">{post.title}</h3>
+                        </div>
+
+                        {canDelete && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeletePostId(post.id)}
+                            className="p-2 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-950/30 transition"
+                            title="投稿を削除"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+
+                      <p className="text-sm text-slate-300 leading-relaxed whitespace-pre-line">
+                        {post.content}
+                      </p>
+                    </article>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'settings' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-base font-medium text-[#F5F5F0]">アカウント情報</h2>
+                <span className="text-[11px] text-slate-400">
+                  ローカル永続化済み • 学校データ完全分離
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                  <p className="text-[11px] text-slate-400">所属学校</p>
+                  <p className="text-sm font-medium text-[#F5F5F0] mt-1">{currentUser.school}</p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                  <p className="text-[11px] text-slate-400">学年・クラス</p>
+                  <p className="text-sm font-medium text-[#F5F5F0] mt-1">
+                    {currentUser.grade} {currentUser.className}
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                  <p className="text-[11px] text-slate-400">出席番号</p>
+                  <p className="text-sm font-medium text-[#F5F5F0] mt-1">
+                    {currentUser.attendanceNumber}番
+                  </p>
+                </div>
+                <div className="p-3.5 rounded-xl bg-white/[0.02] border border-white/[0.06]">
+                  <p className="text-[11px] text-slate-400">氏名</p>
+                  <p className="text-sm font-medium text-[#F5F5F0] mt-1">
+                    {currentUser.lastName} {currentUser.firstName}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {isAnyAdmin && (
+              <section
+                onClick={() => setShowAdminPanelModal(true)}
+                className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-[#C5A059]/40 hover:border-[#D4AF37] p-5 sm:p-6 shadow-xl cursor-pointer transition flex items-center justify-between gap-4 group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-10 h-10 rounded-xl bg-[#C5A059]/15 border border-[#D4AF37]/40 flex items-center justify-center shrink-0">
+                    <Crown className="w-5 h-5 text-[#D4AF37]" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h2 className="text-base font-medium text-[#F5F5F0]">
+                        管理者コントロールパネル
+                      </h2>
+                      {effectiveRoles.map((r) => (
+                        <RoleBadge key={r} role={r} />
+                      ))}
+                    </div>
+                    <p className="text-xs text-slate-400 mt-0.5">
+                      生徒管理・権限変更（自分を含む）・即時BAN・パスワード再発行・選挙管理
+                    </p>
+                  </div>
+                </div>
+                <ChevronRight className="w-5 h-5 text-[#D4AF37] group-hover:translate-x-1 transition shrink-0" />
+              </section>
+            )}
+
+            <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl space-y-4">
+              <h2 className="text-base font-medium text-[#F5F5F0]">通知・通話設定</h2>
+              <div className="divide-y divide-white/[0.06]">
+                {[
+                  { key: 'messages', label: 'トーク・メッセージのプッシュ通知' },
+                  { key: 'friendRequests', label: 'フレンド申請の通知' },
+                  { key: 'announcements', label: '学校・学年掲示板の新着通知' },
+                  { key: 'incomingCalls', label: '音声・ビデオ通話の着信通知' },
+                ].map((item) => (
+                  <div key={item.key} className="py-3 flex items-center justify-between gap-4">
+                    <span className="text-sm text-slate-200">{item.label}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setNotifSettings((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                      }
+                      className={`w-11 h-6 rounded-full transition p-0.5 ${
+                        notifSettings[item.key] ? 'bg-[#D4AF37]' : 'bg-slate-700'
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-[#07090F] transition-transform ${
+                          notifSettings[item.key] ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </section>
+
+            <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setShowTermsModal(true)}
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-slate-200"
+                >
+                  利用規約・プライバシーポリシー (v1.2 同意済)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsAuthenticated(false);
+                    setAuthScreenMode('login');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-xs text-[#F2D272]"
+                >
+                  ログアウト
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowWithdrawModal(true)}
+                className="px-4 py-2 rounded-xl bg-red-950/30 hover:bg-red-950/50 border border-red-500/30 text-xs text-red-300"
+              >
+                アカウント退会・データ削除
+              </button>
+            </section>
+          </div>
+        )}
+      </main>
+
+      {/* 下部ナビゲーション */}
+      <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#07090F]/90 backdrop-blur-2xl border-t border-white/[0.08]">
+        <div className="max-w-5xl mx-auto px-2 h-18 py-1.5 grid grid-cols-6 gap-1">
+          {[
+            { id: 'home', label: 'ホーム', icon: Home },
+            { id: 'talk', label: 'トーク', icon: MessageSquare, badge: totalUnreadCount },
+            { id: 'study', label: '学習', icon: BookOpen },
+            { id: 'schedule', label: '予定', icon: Calendar },
+            { id: 'board', label: '掲示板', icon: ClipboardList },
+            { id: 'settings', label: '設定', icon: Settings },
+          ].map((nav) => {
+            const Icon = nav.icon;
+            const isActive = activeTab === nav.id;
+            return (
+              <button
+                type="button"
+                key={nav.id}
+                onClick={() => setActiveTab(nav.id)}
+                className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl transition ${
+                  isActive
+                    ? 'text-[#D4AF37] bg-[#C5A059]/10'
+                    : 'text-slate-400 hover:text-[#F5F5F0] hover:bg-white/[0.03]'
+                }`}
+              >
+                <div className="relative">
+                  <Icon className="w-5 h-5" />
+                  {nav.badge > 0 && (
+                    <span className="absolute -top-1.5 -right-2 px-1 min-w-[16px] h-4 rounded-full bg-[#D4AF37] text-[#07090F] text-[10px] font-bold flex items-center justify-center">
+                      {nav.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[10px] mt-1 font-medium tracking-wide">{nav.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
+      {/* 1. 時間割プレート編集モーダル */}
+      {editingSlot && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSavePlate}
+            className="w-full max-w-md rounded-2xl bg-[#101726] border border-[#D4AF37]/45 p-6 space-y-4 shadow-2xl max-h-[92vh] overflow-y-auto"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[11px] font-medium text-[#D4AF37] tracking-wider">
+                  プレート時間割エディタ
+                </span>
+                <h3 className="text-base font-semibold text-[#F5F5F0] mt-0.5">
+                  {editingSlot.day}曜日 {editingSlot.period}限目のプレート設定
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingSlot(null)}
+                className="p-1.5 rounded-lg bg-white/[0.06] text-slate-300 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-slate-200 mb-1">
+                  教科名 <span className="text-[#D4AF37]">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={plateSubjectInput}
+                  onChange={(e) => setPlateSubjectInput(e.target.value)}
+                  placeholder="例：数学I、現代の国語、英語コミュニケーションI"
+                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3.5 py-2.5 text-sm text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-slate-200 mb-1">担当教員</label>
+                  <input
+                    type="text"
+                    value={plateTeacherInput}
+                    onChange={(e) => setPlateTeacherInput(e.target.value)}
+                    placeholder="例：高橋 誠"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-slate-200 mb-1">教室・場所</label>
+                  <input
+                    type="text"
+                    value={plateRoomInput}
+                    onChange={(e) => setPlateRoomInput(e.target.value)}
+                    placeholder="例：1-5教室 / LL教室"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0] placeholder-slate-500 focus:outline-none focus:border-[#D4AF37]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-200 mb-2">
+                  プレートカラーアクセント
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {Object.values(PLATE_COLORS).map((c) => {
+                    const selected = plateColorInput === c.id;
+                    return (
+                      <button
+                        type="button"
+                        key={c.id}
+                        onClick={() => setPlateColorInput(c.id)}
+                        className={`px-3 py-2 rounded-xl border text-xs flex items-center gap-2 transition ${
+                          selected
+                            ? `${c.bg} ${c.border} text-[#F5F5F0] font-semibold ring-1 ring-[#D4AF37]`
+                            : 'bg-[#080B12]/60 border-white/[0.08] text-slate-300 hover:border-white/[0.2]'
+                        }`}
+                      >
+                        <span className={`w-2.5 h-2.5 rounded-full ${c.dot}`} />
+                        <span>{c.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="pt-2 border-t border-white/[0.08] space-y-2.5">
+                <label className="flex items-center justify-between cursor-pointer">
+                  <span className="text-xs font-medium text-slate-200">
+                    一時的な授業変更バッジを表示する
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={hasScheduleChange}
+                    onChange={(e) => setHasScheduleChange(e.target.checked)}
+                    className="rounded border-slate-500 bg-slate-800 text-[#D4AF37]"
+                  />
+                </label>
+
+                {hasScheduleChange && (
+                  <div className="p-3 rounded-xl bg-[#080B12]/80 border border-amber-400/30 space-y-2.5">
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">変更種別</label>
+                      <select
+                        value={changeTypeInput}
+                        onChange={(e) => setChangeTypeInput(e.target.value)}
+                        className="w-full bg-[#151D30] border border-white/[0.12] rounded-lg px-3 py-1.5 text-xs text-[#F5F5F0]"
+                      >
+                        <option value="教室変更">教室変更</option>
+                        <option value="教科変更">教科変更</option>
+                        <option value="時限変更">時限変更</option>
+                        <option value="休講">休講</option>
+                        <option value="臨時授業">臨時授業</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] text-slate-300 mb-1">変更詳細メモ</label>
+                      <input
+                        type="text"
+                        value={changeNoteInput}
+                        onChange={(e) => setChangeNoteInput(e.target.value)}
+                        placeholder="例：1-5教室 → LL教室 に変更"
+                        className="w-full bg-[#151D30] border border-white/[0.12] rounded-lg px-3 py-1.5 text-xs text-[#F5F5F0]"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-white/[0.08]">
+              {editingSlot.existing ? (
+                <button
+                  type="button"
+                  onClick={handleDeletePlate}
+                  className="px-3 py-2 rounded-xl bg-red-950/50 hover:bg-red-900/60 border border-red-500/35 text-xs text-red-200 flex items-center gap-1"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>コマ削除</span>
+                </button>
+              ) : (
+                <div />
+              )}
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingSlot(null)}
+                  className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs text-slate-200 hover:bg-white/[0.1]"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#080B12] text-xs font-semibold hover:bg-[#e5c149]"
+                >
+                  プレートを保存
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 2. CLASS_ADMIN 選挙モーダル */}
+      {showElectionModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#0E1422] border border-[#C5A059]/40 p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <span className="text-[10px] uppercase tracking-widest text-[#D4AF37]">
+                  選挙期間：7日間（残り 4日）
+                </span>
+                <h3 className="text-lg font-medium text-[#F5F5F0] mt-0.5">
+                  {currentUser.grade}
+                  {currentUser.className} CLASS_ADMIN 選出選挙
+                </h3>
+                <p className="text-xs text-slate-400 mt-1">
+                  過半数または最多得票者が当選（同率1位は全員当選 / 本人投票不可）
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowElectionModal(false)}
+                className="p-1.5 rounded-lg bg-white/[0.05] text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {electionCandidates.map((cand) => {
+                const isSelf = cand.userId === currentUser.id;
+                const isVoted = votedCandidateId === cand.id;
+                return (
+                  <div
+                    key={cand.id}
+                    className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08] flex items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono text-slate-400">{cand.number}番</span>
+                        <span className="text-sm font-medium text-[#F5F5F0]">{cand.name}</span>
+                        {isSelf && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-700 text-slate-300">
+                            あなた
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-slate-400">{cand.manifesto}</p>
+                      <p className="text-xs text-[#D4AF37] font-medium pt-0.5">
+                        現在 {cand.votes} 票
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleVote(cand)}
+                      disabled={isSelf || votedCandidateId !== null}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition ${
+                        isVoted
+                          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                          : isSelf || votedCandidateId !== null
+                          ? 'bg-white/[0.04] text-slate-500 cursor-not-allowed'
+                          : 'bg-[#D4AF37] text-[#07090F] hover:bg-[#e5c149]'
+                      }`}
+                    >
+                      {isVoted ? '投票済' : isSelf ? '投票不可' : '投票する'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-white/[0.07] flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => {
+                  setCandidateIds((prev) => {
+                    const exists = prev.includes(currentUser.id);
+                    const next = exists
+                      ? prev.filter((id) => id !== currentUser.id)
+                      : [...prev, currentUser.id];
+                    showToast(
+                      exists ? '立候補を取り下げました' : 'CLASS_ADMIN選挙に立候補しました'
+                    );
+                    return next;
+                  });
+                }}
+                className="text-xs text-[#C5A059] hover:underline"
+              >
+                {isCandidate ? '立候補を取り下げる' : 'この選挙に立候補する'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowElectionModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs text-slate-200"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. 着信オーバーレイ */}
+      {incomingCall && (
+        <div className="fixed inset-0 z-50 bg-[#05070C]/90 backdrop-blur-xl flex flex-col items-center justify-between py-16 px-6">
+          <div className="text-center space-y-3 mt-8">
+            <span className="px-3 py-1 rounded-full bg-[#C5A059]/20 text-[#D4AF37] text-xs tracking-wider border border-[#C5A059]/40">
+              Nova {incomingCall.type} 着信中...
+            </span>
+            <div className="w-24 h-24 mx-auto rounded-full bg-gradient-to-br from-[#1C263F] to-[#0D121F] border-2 border-[#D4AF37] flex items-center justify-center text-3xl font-serif text-[#F5F5F0] shadow-2xl mt-4">
+              {incomingCall.caller.slice(0, 1)}
+            </div>
+            <h3 className="text-2xl font-light text-[#F5F5F0] pt-2">{incomingCall.caller}</h3>
+            <p className="text-xs text-slate-400">
+              {currentUser.school} • WebRTC 通話
+            </p>
+          </div>
+
+          <div className="flex items-center gap-12 mb-8">
+            <button
+              type="button"
+              onClick={() => {
+                setIncomingCall(null);
+                showToast('着信を拒否しました');
+              }}
+              className="flex flex-col items-center gap-2 group"
+            >
+              <div className="w-16 h-16 rounded-full bg-red-600 group-hover:bg-red-500 flex items-center justify-center text-white shadow-xl transition">
+                <PhoneOff className="w-7 h-7" />
+              </div>
+              <span className="text-xs text-slate-300">拒否</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                const caller = incomingCall.caller;
+                setIncomingCall(null);
+                setActiveCall({ type: 'audio', target: caller, status: 'connected' });
+              }}
+              className="flex flex-col items-center gap-2 group"
+            >
+              <div className="w-16 h-16 rounded-full bg-emerald-600 group-hover:bg-emerald-500 flex items-center justify-center text-white shadow-xl transition animate-pulse">
+                <Phone className="w-7 h-7" />
+              </div>
+              <span className="text-xs text-slate-300">応答</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4. 通話中オーバーレイ */}
+      {activeCall && (
+        <div className="fixed bottom-22 right-4 z-50 w-72 rounded-2xl bg-[#111829]/95 backdrop-blur-xl border border-[#D4AF37]/50 p-4 shadow-2xl space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+              <span className="text-xs font-medium text-[#F5F5F0] truncate">
+                {activeCall.target}
+              </span>
+            </div>
+            <span className="text-[10px] text-[#D4AF37]">
+              {activeCall.type === 'video' ? 'ビデオ通話' : '音声通話'}
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-400 font-mono">
+            通話中 • {String(Math.floor(callSeconds / 60)).padStart(2, '0')}:
+            {String(callSeconds % 60).padStart(2, '0')}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveCall(null);
+              showToast('通話を終了しました');
+            }}
+            className="w-full py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-medium flex items-center justify-center gap-1.5"
+          >
+            <PhoneOff className="w-3.5 h-3.5" />
+            <span>通話を終了</span>
+          </button>
+        </div>
+      )}
+
+      {/* 5. 掲示板新規投稿モーダル */}
+      {showNewPostModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreatePost}
+            className="w-full max-w-lg rounded-2xl bg-[#0E1422] border border-[#C5A059]/40 p-6 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-base font-medium text-[#F5F5F0]">
+              {boardTab === 'school' ? '学校掲示板' : '学年掲示板（1年）'} に新規投稿
+            </h3>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">タイトル</label>
+              <input
+                type="text"
+                value={newPostTitle}
+                onChange={(e) => setNewPostTitle(e.target.value)}
+                placeholder="お知らせの件名を入力"
+                className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3.5 py-2 text-sm text-[#F5F5F0]"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">本文</label>
+              <textarea
+                rows={4}
+                value={newPostContent}
+                onChange={(e) => setNewPostContent(e.target.value)}
+                placeholder="生徒へ共有する連絡事項を入力してください..."
+                className="w-full bg-white/[0.04] border border-white/[0.1] rounded-xl px-3.5 py-2 text-sm text-[#F5F5F0]"
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowNewPostModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs text-slate-300"
+              >
+                キャンセル
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold"
+              >
+                投稿する
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 6. 掲示板削除確認ダイアログ */}
+      {confirmDeletePostId && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-2xl bg-[#0E1422] border border-red-500/40 p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-medium text-[#F5F5F0]">投稿を削除しますか？</h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              この操作は取り消せません。掲示板から該当のお知らせが完全に削除されます。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeletePostId(null)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs text-slate-300"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeletePost(confirmDeletePostId)}
+                className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold"
+              >
+                削除する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 7. 利用規約モーダル */}
+      {showTermsModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-lg rounded-2xl bg-[#0E1422] border border-[#C5A059]/40 p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-medium text-[#F5F5F0]">
+              Nova 利用規約・プライバシーポリシー (v1.2)
+            </h3>
+            <div className="text-xs text-slate-300 space-y-2 max-h-60 overflow-y-auto leading-relaxed pr-1">
+              <p>
+                1. Novaは中学校・高校の学校生活および学習支援を目的とした学校専用プラットフォームです。
+              </p>
+              <p>
+                2. 学校ごとにデータは完全に分離され、他校の生徒が校内情報や掲示板を閲覧することはありません。
+              </p>
+              <p>
+                3. なりすまし登録、誹謗中傷、不適切なコンテンツの投稿は禁止されており、管理者による削除またはアカウント停止（BAN）の対象となります。
+              </p>
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowTermsModal(false)}
+                className="px-4 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 8. 退会確認モーダル */}
+      {showWithdrawModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#0E1422] border border-red-500/40 p-6 space-y-4 shadow-2xl">
+            <h3 className="text-base font-medium text-[#F5F5F0]">アカウントの退会確認</h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              退会すると個人情報・出席番号の枠は解放され、新規登録が可能になります。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowWithdrawModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs text-slate-300"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setClassmates((prev) =>
+                    prev.filter((m) => !(m.id === currentUser.id && !isSuperAdminAccount(currentUser)))
+                  );
+                  setShowWithdrawModal(false);
+                  setIsAuthenticated(false);
+                  setAuthScreenMode('register');
+                  showToast('退会処理を行い、出席番号枠を解放しました');
+                }}
+                className="px-4 py-2 rounded-xl bg-red-600 text-white text-xs font-semibold"
+              >
+                退会を実行する
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 9. 新規グループ作成モーダル */}
+      {showCreateGroupModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleCreateGroup}
+            className="w-full max-w-md rounded-2xl bg-[#0E1422] border border-[#C5A059]/40 p-6 space-y-4 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-medium text-[#F5F5F0]">新しいグループを作成</h3>
+              <button
+                type="button"
+                onClick={() => setShowCreateGroupModal(false)}
+                className="p-1.5 rounded-lg bg-white/[0.05] text-slate-400"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">グループ名</label>
+              <input
+                type="text"
+                value={newGroupName}
+                onChange={(e) => setNewGroupName(e.target.value)}
+                placeholder="例：1-5 球技大会作戦会議"
+                className="w-full bg-[#080B12] border border-white/[0.12] rounded-xl px-3.5 py-2 text-sm text-[#F5F5F0]"
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1.5">招待メンバーを選択</label>
+              <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+                {classmates
+                  .filter(
+                    (m) =>
+                      m.id !== currentUser.id &&
+                      m.status === 'active' &&
+                      (m.school || '山村学園高校') === currentUser.school
+                  )
+                  .map((m) => {
+                    const checked = selectedGroupMemberIds.includes(m.id);
+                    return (
+                      <label
+                        key={m.id}
+                        className="flex items-center justify-between p-2 rounded-lg bg-white/[0.03] border border-white/[0.06] text-xs cursor-pointer"
+                      >
+                        <span>
+                          {m.grade || '1年'}
+                          {m.className || '5組'} {m.number}番 {m.name}
+                        </span>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedGroupMemberIds((prev) =>
+                              checked ? prev.filter((id) => id !== m.id) : [...prev, m.id]
+                            )
+                          }
+                          className="rounded border-slate-500 bg-slate-800 text-[#D4AF37]"
+                        />
+                      </label>
+                    );
+                  })}
+                {classmates.filter(
+                  (m) =>
+                    m.id !== currentUser.id &&
+                    m.status === 'active' &&
+                    (m.school || '山村学園高校') === currentUser.school
+                ).length === 0 && (
+                  <p className="text-[11px] text-slate-400 py-2">
+                    同じ学校の他の登録生徒が追加されるとここに表示されます
+                  </p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCreateGroupModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs text-slate-300"
+              >
+                キャンセル
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold"
+              >
+                グループ作成
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 10. 管理者コントロールパネルモーダル */}
+      {showAdminPanelModal && isAnyAdmin && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl rounded-2xl bg-[#0E1422] border border-[#C5A059]/45 p-6 space-y-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">
+              <div className="flex items-center gap-2.5">
+                <Crown className="w-5 h-5 text-[#D4AF37]" />
+                <div>
+                  <h3 className="text-base font-semibold text-[#F5F5F0]">
+                    管理者コントロールパネル（{currentUser.school}）
+                  </h3>
+                  <p className="text-xs text-slate-400">
+                    権限変更（自分を含む）・即時BAN・パスワード再発行・選挙管理
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdminPanelModal(false)}
+                className="p-1.5 rounded-lg bg-white/[0.06] text-slate-300"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-white/[0.08] text-slate-400">
+                    <th className="py-2.5 px-3">番号</th>
+                    <th className="py-2.5 px-3">氏名</th>
+                    <th className="py-2.5 px-3">現在の権限 / 状態</th>
+                    <th className="py-2.5 px-3">権限変更（自分を含む）</th>
+                    <th className="py-2.5 px-3 text-right">管理操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/[0.06]">
+                  {classmates.map((member) => {
+                    const isTargetSuper = member.roles.includes('SUPER_ADMIN');
+                    const isBanned = member.status === 'banned';
+                    return (
+                      <tr key={member.id} className="hover:bg-white/[0.02]">
+                        <td className="py-3 px-3 font-mono text-slate-300">{member.number}番</td>
+                        <td className="py-3 px-3 font-medium text-[#F5F5F0]">
+                          {member.name}
+                          {member.id === currentUser.id && (
+                            <span className="ml-1.5 text-[10px] text-[#D4AF37]">(自分)</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          {isBanned ? (
+                            <span className="px-2 py-0.5 text-[10px] rounded bg-red-950 text-red-300 border border-red-500/40">
+                              BAN済（{member.banReason}）
+                            </span>
+                          ) : (
+                            <div className="flex flex-wrap gap-1">
+                              {member.roles.length > 0 ? (
+                                member.roles.map((r) => <RoleBadge key={r} role={r} />)
+                              ) : (
+                                <RoleBadge role="STUDENT" />
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3">
+                          {!isBanned && (
+                            <div className="flex flex-wrap gap-1">
+                              {['CLASS_ADMIN', 'GRADE_ADMIN', 'SCHOOL_ADMIN'].map((roleKey) => {
+                                const active = member.roles.includes(roleKey);
+                                return (
+                                  <button
+                                    type="button"
+                                    key={roleKey}
+                                    onClick={() => handleToggleMemberRole(member.id, roleKey)}
+                                    className={`px-2 py-0.5 rounded text-[10px] border transition ${
+                                      active
+                                        ? 'bg-[#D4AF37]/25 border-[#D4AF37] text-[#F5E6B8]'
+                                        : 'bg-white/[0.03] border-white/[0.1] text-slate-400 hover:text-slate-200'
+                                    }`}
+                                  >
+                                    {roleKey.replace('_ADMIN', '')}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                          {!isBanned && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const tempPw = `Nova${member.number}Reset!`;
+                                setClassmates((prev) =>
+                                  prev.map((m) =>
+                                    m.id === member.id ? { ...m, password: tempPw } : m
+                                  )
+                                );
+                                showToast(
+                                  `${member.name}さんの仮パスワード（${tempPw}）を再発行しました`
+                                );
+                              }}
+                              className="px-2.5 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-slate-200 border border-white/[0.08]"
+                            >
+                              PW再発行
+                            </button>
+                          )}
+                          {isSuperAdmin && !isTargetSuper && !isBanned && (
+                            <button
+                              type="button"
+                              onClick={() => setBanTargetMember(member)}
+                              className="px-2.5 py-1 rounded bg-red-950/60 hover:bg-red-900 text-red-200 border border-red-500/40"
+                            >
+                              即時BAN
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="pt-3 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      showToast('新年度更新（進級・3年卒業処理・旧トークアーカイブ）を実行準備します')
+                    }
+                    className="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-xs text-slate-200 flex items-center gap-1.5"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37]" />
+                    <span>年度替わり・進級一括処理</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowAdminPanelModal(false);
+                    setShowElectionModal(true);
+                  }}
+                  className="px-3.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.1] text-xs text-slate-200 flex items-center gap-1.5"
+                >
+                  <Award className="w-3.5 h-3.5 text-[#D4AF37]" />
+                  <span>
+                    Admin選挙を開く（現在CLASS_ADMIN: {classAdminCount}名 /{' '}
+                    {classAdminCount === 0 ? '選挙開催可能' : '選出済のため選挙不要'}）
+                  </span>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdminPanelModal(false)}
+                className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs text-slate-200"
+              >
+                閉じる
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 11. 即時BAN理由入力モーダル */}
+      {banTargetMember && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <form
+            onSubmit={handleExecuteBan}
+            className="w-full max-w-sm rounded-2xl bg-[#101624] border border-red-500/45 p-6 space-y-4 shadow-2xl"
+          >
+            <h3 className="text-base font-semibold text-red-200">
+              {banTargetMember.name} を即時BANする
+            </h3>
+            <p className="text-xs text-slate-300 leading-relaxed">
+              BANを実行すると対象ユーザーは即座に切断・ログイン不可となり、すべてのAdmin権限も剥奪されます。
+            </p>
+            <div>
+              <label className="block text-xs text-slate-300 mb-1">BAN理由（ログ保存）</label>
+              <input
+                type="text"
+                value={banReasonInput}
+                onChange={(e) => setBanReasonInput(e.target.value)}
+                placeholder="例：なりすまし登録 / 規約違反"
+                className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                required
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBanTargetMember(null)}
+                className="px-4 py-2 rounded-xl bg-white/[0.06] text-xs text-slate-300"
+              >
+                キャンセル
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-semibold"
+              >
+                即時BANを実行
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+    </div>
+  );
+}
+
+import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
+const root = document.getElementById('app');
+if (!root) throw new Error('Nova mount point #app was not found');
+createRoot(root).render(React.createElement(App));
