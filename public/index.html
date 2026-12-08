@@ -24,7 +24,7 @@ tailwind.config = {
 (async () => {
   const app = document.getElementById('app');
   try {
-    const response = await fetch('/app.tsx?v=20261208-2', { cache: 'no-store' });
+    const response = await fetch('/app.tsx?v=20261209-0601', { cache: 'no-store' });
     if (!response.ok) throw new Error('app.tsx の読み込みに失敗しました: HTTP ' + response.status);
     const source = await response.text();
     const result = Babel.transform(source, {
