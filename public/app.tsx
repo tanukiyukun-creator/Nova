@@ -4205,6 +4205,58 @@ function App() {
 }
 
 import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
+
+class NovaErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+  componentDidCatch(error, info) {
+    console.error('NOVA_REACT_RENDER_ERROR', error, info);
+  }
+  render() {
+    if (!this.state.error) return this.props.children;
+    const message = this.state.error?.stack || this.state.error?.message || String(this.state.error);
+    return React.createElement(
+      'div',
+      {
+        style: {
+          minHeight: '100vh',
+          boxSizing: 'border-box',
+          padding: '32px',
+          background: '#080B12',
+          color: '#F5F1E8',
+          fontFamily: 'system-ui, sans-serif',
+          display: 'grid',
+          placeItems: 'center',
+        },
+      },
+      React.createElement(
+        'div',
+        { style: { width: 'min(760px, 100%)', background: '#111722', border: '1px solid rgba(255,255,255,.14)', borderRadius: '18px', padding: '28px' } },
+        React.createElement('div', { style: { fontSize: '12px', letterSpacing: '.16em', opacity: .6 } }, 'NOVA / RENDER ERROR'),
+        React.createElement('h2', { style: { margin: '10px 0' } }, 'ログイン後の画面でエラーが発生しました'),
+        React.createElement('p', { style: { opacity: .75 } }, 'ログイン処理は完了しています。エラー内容を表示しています。'),
+        React.createElement('button', {
+          type: 'button',
+          onClick: () => window.location.reload(),
+          style: { marginTop: '14px', padding: '11px 16px', border: 0, borderRadius: '10px', background: '#D4AF37', color: '#080B12', fontWeight: 700, cursor: 'pointer' },
+        }, '再読み込み'),
+        React.createElement('pre', { style: { whiteSpace: 'pre-wrap', overflow: 'auto', marginTop: '18px', padding: '14px', background: '#080B12', borderRadius: '10px', color: '#ddd', fontSize: '12px', lineHeight: 1.5 } }, message),
+      ),
+    );
+  }
+}
+
 const root = document.getElementById('app');
 if (!root) throw new Error('Nova mount point #app was not found');
-createRoot(root).render(React.createElement(App));
+createRoot(root).render(
+  React.createElement(
+    NovaErrorBoundary,
+    null,
+    React.createElement(App),
+  ),
+);
