@@ -30,10 +30,26 @@ tailwind.config = {
 <body style="margin:0;background:#080B12">
 <div id="app"><div style="min-height:100vh;display:grid;place-items:center;background:#080B12;color:#F5F1E8;font-family:system-ui,sans-serif"><div style="text-align:center"><div style="font-size:28px;font-weight:800;letter-spacing:.08em">NOVA</div><div style="margin-top:10px;opacity:.65">Novaを読み込んでいます…</div></div></div></div>
 <script>
+(function(){
+  function showGlobalError(error, label){
+    try{
+      const app=document.getElementById('app');
+      if(!app)return;
+      const msg=String(error&& (error.stack||error.message) || error || 'Unknown error');
+      console.error('NOVA_GLOBAL_ERROR',label,msg);
+      app.innerHTML='<div style="min-height:100vh;box-sizing:border-box;padding:28px;background:#080B12;color:#F5F1E8;font-family:system-ui,sans-serif;display:grid;place-items:center"><div style="width:min(760px,100%)"><div style="font-size:12px;letter-spacing:.16em;opacity:.55">NOVA / ERROR</div><h2 style="margin:10px 0 6px">画面の読み込みに失敗しました</h2><p style="margin:0;color:#aab3c5">アプリは起動しましたが、画面処理中にエラーが発生しました。</p><button onclick="location.reload()" style="margin-top:16px;padding:11px 16px;border:0;border-radius:10px;background:#D4AF37;color:#080B12;font-weight:700">再読み込み</button><pre style="white-space:pre-wrap;overflow:auto;margin-top:16px;padding:14px;border:1px solid rgba(255,255,255,.12);border-radius:12px;background:#11151f;color:#ddd;font-size:12px;line-height:1.5"></pre></div></div>';
+      const pre=app.querySelector('pre'); if(pre)pre.textContent=label+'\\n\\n'+msg;
+    }catch{}
+  }
+  window.addEventListener('error',function(e){showGlobalError(e.error||e.message,'JavaScript Error')});
+  window.addEventListener('unhandledrejection',function(e){showGlobalError(e.reason,'Unhandled Promise Rejection')});
+})();
+</script>
+<script>
 (async () => {
   const app = document.getElementById('app');
   try {
-    const response = await fetch('/app.tsx?v=20261209-0601', { cache: 'no-store' });
+    const response = await fetch('/app.tsx?v=20261210-1615', { cache: 'no-store' });
     if (!response.ok) throw new Error('app.tsx の読み込みに失敗しました: HTTP ' + response.status);
     const source = await response.text();
     const result = Babel.transform(source, {
