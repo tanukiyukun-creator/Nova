@@ -934,6 +934,7 @@ function App() {
   // ログイン処理
   const handleLoginSubmit = (e) => {
     e.preventDefault();
+    try {
     const num = Number(loginAttendanceNumber);
     if (!num || !loginPassword.trim()) {
       showToast('出席番号とパスワードを入力してください', 'error');
@@ -1002,6 +1003,10 @@ function App() {
     }
 
     showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
+    } catch (error) {
+      console.error('NOVA_LOGIN_ERROR', error);
+      showToast('ログイン処理でエラーが発生しました。画面を再読み込みしてください。', 'error');
+    }
   };
 
   // 新規登録処理
