@@ -472,20 +472,6 @@ function App() {
     return () => clearInterval(timer);
   }, []);
 
-  // ホーム画面で表示する日時をここで必ず生成する（未定義参照によるログイン後の描画停止を防止）
-  const formattedDate = now.toLocaleDateString('ja-JP', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'short',
-  });
-  const formattedTime = now.toLocaleTimeString('ja-JP', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-
   // トースト通知
   const [toast, setToast] = useState(null);
   const showToast = (message, type = 'info') => {
