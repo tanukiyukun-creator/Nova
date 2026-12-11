@@ -997,8 +997,7 @@ function App() {
       });
       setIsAuthenticated(true);
       setLoginPassword('');
-      setActiveTab('home');
-      showToast(`${matchedMember.name}さんとしてログインしました`);
+      setActiveTab('home');      showToast(`${matchedMember.name}さんとしてログインしました`);
       return;
     }
 
@@ -1997,8 +1996,7 @@ function App() {
                           </div>
 
                           {['月', '火', '水', '木', '金', '土'].map((day) => {
-                            const lesson = (timetable[day] || []).find(
-                              (item) => item.period === period
+                            const lesson = (timetable[day] || []).find(                              (item) => item.period === period
                             );
                             const colorTheme = PLATE_COLORS[lesson?.color] || PLATE_COLORS.gold;
 
@@ -2345,7 +2343,7 @@ function App() {
         )}
 
         {activeTab === 'talk' && (
-          <div className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl h-[calc(100vh-11rem)] min-h-[520px] flex">
+          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl h-[calc(100vh-11rem)] min-h-[520px] flex">
             <div
               className={`w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
                 mobileChatOpen ? 'hidden md:flex' : 'flex'
@@ -2588,22 +2586,21 @@ function App() {
             </div>
 
             <div
-              className={`flex-1 flex flex-col bg-[#0B0F1A]/40 ${
-                mobileChatOpen ? 'flex' : 'hidden md:flex'
+              className={`flex-1 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
+                mobileChatOpen
+                  ? 'flex fixed inset-x-3 top-24 bottom-24 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:absolute md:inset-auto md:right-4 md:top-4 md:bottom-4 md:w-[390px] md:h-[calc(100%-2rem)]'
+                  : 'hidden'
               }`}
             >
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveTab('home');
-                      setMobileChatOpen(false);
-                    }}
+                    onClick={() => setMobileChatOpen(false)}
                     className="p-1.5 rounded-lg bg-white/[0.05] text-slate-300 hover:text-white hover:bg-white/[0.1] shrink-0"
-                    title="ホームに戻る"
+                    title="トークを閉じる"
                   >
-                    <Home className="w-4 h-4" />
+                    <X className="w-4 h-4" />
                   </button>
                   <button
                     type="button"
@@ -2997,8 +2994,7 @@ function App() {
                       return (
                         <button
                           type="button"
-                          key={idx}
-                          onClick={() => handleQuizAnswer(choice)}
+                          key={idx}                          onClick={() => handleQuizAnswer(choice)}
                           className={`w-full p-3.5 rounded-xl border text-left text-sm transition flex items-center justify-between ${btnStyle}`}
                         >
                           <span>{choice}</span>
@@ -3997,8 +3993,7 @@ function App() {
                 onClick={() => setShowCreateGroupModal(false)}
                 className="px-4 py-2 rounded-xl bg-white/[0.05] text-xs text-slate-300"
               >
-                キャンセル
-              </button>
+                キャンセル              </button>
               <button
                 type="submit"
                 className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold"
