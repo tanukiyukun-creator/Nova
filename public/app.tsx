@@ -2586,7 +2586,7 @@ function App() {
             <div
               className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
                 mobileChatOpen
-                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:static md:inset-auto md:w-auto md:h-auto md:translate-y-0 md:rounded-none md:border-0 md:shadow-none'
+                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:!static md:!inset-auto md:!right-auto md:!top-auto md:!bottom-auto md:!left-auto md:!w-auto md:!h-auto md:!translate-y-0 md:!rounded-none md:!border-0 md:!shadow-none'
                   : 'hidden md:flex'
               }`}
             >
