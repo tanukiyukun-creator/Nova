@@ -552,10 +552,7 @@ function App() {
     return buildDefaultRoomsForUser(savedState?.currentUser || INITIAL_USER);
   });
 
-  const [activeRoomId, setActiveRoomId] = useState(() => {
-    const u = savedState?.currentUser || INITIAL_USER;
-    return `room-class-${getSchoolKey(u.school)}-${u.grade || '1年'}-${u.className || '5組'}`;
-  });
+  const [activeRoomId, setActiveRoomId] = useState(null);
 
   useEffect(() => {
     const school = getSchoolKey(currentUser.school);
@@ -2584,7 +2581,7 @@ function App() {
             </div>
 
             <div
-              className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${,                mobileChatOpen,                  ? 'flex rounded-2xl border border-white/[0.12] shadow-2xl md:rounded-none md:border-0 md:shadow-none',                  : 'hidden md:flex',              }`},              style={mobileChatOpen && typeof window !== 'undefined' && window.innerWidth < 768,                ? { position: 'fixed', left: '12px', right: '12px', top: '80px', bottom: '80px', zIndex: 40 },                : { position: 'static', inset: 'auto', width: 'auto', height: 'auto', transform: 'none' }}
+            <div,              className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${,                mobileChatOpen ?,                  'flex rounded-2xl border border-white/[0.12] shadow-2xl md:rounded-none md:border-0 md:shadow-none',                  : 'hidden',              }`},              style={mobileChatOpen && typeof window !== "undefined" && window.innerWidth < 768,                ? { position: 'fixed', left: '12px', right: '12px', top: '80px', bottom: '80px', zIndex: 40 },                : undefined},            >
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
