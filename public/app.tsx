@@ -2341,7 +2341,7 @@ function App() {
         )}
 
         {activeTab === 'talk' && (
-          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl h-[calc(100vh-11rem)] min-h-[520px] flex">
+          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full max-w-6xl mx-auto h-[680px] max-h-[calc(100vh-13rem)] min-h-[460px] flex">
             <div
               className={`w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
                 mobileChatOpen ? 'hidden md:flex' : 'flex'
