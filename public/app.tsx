@@ -997,8 +997,7 @@ function App() {
       });
       setIsAuthenticated(true);
       setLoginPassword('');
-      setActiveTab('home');      showToast(`${matchedMember.name}さんとしてログインしました`);
-      return;
+      setActiveTab('home');      showToast(`${matchedMember.name}さんとしてログインしました`);      return;
     }
 
     showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
@@ -1997,8 +1996,7 @@ function App() {
 
                           {['月', '火', '水', '木', '金', '土'].map((day) => {
                             const lesson = (timetable[day] || []).find(                              (item) => item.period === period
-                            );
-                            const colorTheme = PLATE_COLORS[lesson?.color] || PLATE_COLORS.gold;
+                            );                            const colorTheme = PLATE_COLORS[lesson?.color] || PLATE_COLORS.gold;
 
                             if (!lesson) {
                               return isClassAdmin ? (
@@ -2588,7 +2586,7 @@ function App() {
             <div
               className={`flex-1 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
                 mobileChatOpen
-                  ? 'flex fixed inset-x-3 top-24 bottom-24 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:absolute md:inset-auto md:right-4 md:top-4 md:bottom-4 md:w-[390px] md:h-[calc(100%-2rem)]'
+                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:absolute md:inset-auto md:right-4 md:top-1/2 md:-translate-y-1/2 md:w-[380px] md:h-[480px]'
                   : 'hidden'
               }`}
             >
@@ -2597,10 +2595,11 @@ function App() {
                   <button
                     type="button"
                     onClick={() => setMobileChatOpen(false)}
-                    className="p-1.5 rounded-lg bg-white/[0.05] text-slate-300 hover:text-white hover:bg-white/[0.1] shrink-0"
-                    title="トークを閉じる"
+                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-slate-200 hover:bg-white/[0.12] shrink-0 flex items-center gap-1.5 text-xs"
+                    title="トーク一覧に戻る"
                   >
-                    <X className="w-4 h-4" />
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>戻る</span>
                   </button>
                   <button
                     type="button"
@@ -2997,8 +2996,7 @@ function App() {
                           key={idx}                          onClick={() => handleQuizAnswer(choice)}
                           className={`w-full p-3.5 rounded-xl border text-left text-sm transition flex items-center justify-between ${btnStyle}`}
                         >
-                          <span>{choice}</span>
-                          {selectedChoice !== null && isCorrect && (
+                          <span>{choice}</span>                          {selectedChoice !== null && isCorrect && (
                             <Check className="w-4 h-4 text-emerald-400" />
                           )}
                           {selectedChoice !== null && isSelected && !isCorrect && (
@@ -3997,8 +3995,7 @@ function App() {
               <button
                 type="submit"
                 className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold"
-              >
-                グループ作成
+              >                グループ作成
               </button>
             </div>
           </form>
