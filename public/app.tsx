@@ -552,7 +552,10 @@ function App() {
     return buildDefaultRoomsForUser(savedState?.currentUser || INITIAL_USER);
   });
 
-  const [activeRoomId, setActiveRoomId] = useState(null);
+  const [activeRoomId, setActiveRoomId] = useState(() => {
+    const u = savedState?.currentUser || INITIAL_USER;
+    return `room-class-${getSchoolKey(u.school)}-${u.grade || '1年'}-${u.className || '5組'}`;
+  });
 
   useEffect(() => {
     const school = getSchoolKey(currentUser.school);
