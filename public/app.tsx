@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'https://esm.sh/react@18.3.1';
+import React, { useState, useEffect, useMemo } from 'react';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
 import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
 import {
@@ -40,7 +40,7 @@ import {
   List,
   Edit3,
   Eraser,
-} from 'https://esm.sh/lucide-react@0.468.0?bundle&target=es2022';
+} from 'lucide-react';
 
 // ==========================================
 // クラウド共有データベース初期化（全員でデータ共有・同期）
@@ -4209,7 +4209,7 @@ function App() {
   );
 }
 
-import { createRoot } from 'https://esm.sh/react-dom@18.3.1/client';
+import { createRoot } from 'react-dom/client';
 
 class NovaErrorBoundary extends React.Component {
   constructor(props) {
