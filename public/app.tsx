@@ -338,15 +338,6 @@ const buildDefaultRoomsForUser = (userLike) => {
       note: '※CLASS_ADMINまたは担任教員からの重要な連絡が配信されます',
       messages: [],
     },
-    {
-      id: `room-admin-${school}`,
-      category: 'school',
-      school,
-      name: '生徒会・連絡チャネル',
-      subtitle: `${school} • SCHOOL_ADMIN`,
-      unread: 0,
-      messages: [],
-    },
   ];
 };
 
@@ -552,17 +543,15 @@ function App() {
     return buildDefaultRoomsForUser(savedState?.currentUser || INITIAL_USER);
   });
 
-  const [activeRoomId, setActiveRoomId] = useState(() => {
-    const u = savedState?.currentUser || INITIAL_USER;
-    return `room-class-${getSchoolKey(u.school)}-${u.grade || '1年'}-${u.className || '5組'}`;
-  });
+  // PCではトークを開いた直後に会話画面を自動表示しない。
+  // 一覧から選択したときだけ会話を開く。
+  const [activeRoomId, setActiveRoomId] = useState(null);
 
   useEffect(() => {
     const school = getSchoolKey(currentUser.school);
     const grade = currentUser.grade || '1年';
     const className = currentUser.className || '5組';
     const classRoomId = `room-class-${school}-${grade}-${className}`;
-    const adminRoomId = `room-admin-${school}`;
 
     setRooms((prev) => {
       const next = [...prev];
@@ -581,22 +570,12 @@ function App() {
           messages: [],
         });
       }
-      if (!next.some((r) => r.id === adminRoomId)) {
-        next.splice(1, 0, {
-          id: adminRoomId,
-          category: 'school',
-          school,
-          name: '生徒会・連絡チャネル',
-          subtitle: `${school} • SCHOOL_ADMIN`,
-          unread: 0,
-          messages: [],
-        });
-      }
       return next;
     });
     setActiveRoomId((prevId) => {
+      if (!prevId) return null;
       const exists = rooms.some((r) => r.id === prevId);
-      return exists ? prevId : classRoomId;
+      return exists ? prevId : null;
     });
   }, [currentUser.school, currentUser.grade, currentUser.className]);
 
@@ -2341,7 +2320,7 @@ function App() {
         )}
 
         {activeTab === 'talk' && (
-          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full max-w-6xl mx-auto h-[680px] max-h-[calc(100vh-13rem)] min-h-[460px] flex">
+          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full mx-auto h-[560px] max-h-[calc(100vh-13rem)] min-h-[420px] flex md:max-w-[820px]">
             <div
               className={`w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
                 mobileChatOpen ? 'hidden md:flex' : 'flex'
@@ -2583,7 +2562,8 @@ function App() {
               </div>
             </div>
 
-            <div className="flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl">
+            {activeRoomId ? (
+              <div className="flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl">
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
@@ -2715,7 +2695,8 @@ function App() {
                   <Send className="w-4 h-4" />
                 </button>
               </form>
-            </div>
+              </div>
+            ) : null}
           </div>
         )}
 
