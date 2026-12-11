@@ -2584,10 +2584,10 @@ function App() {
             </div>
 
             <div
-              className={`flex-1 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
+              className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
                 mobileChatOpen
-                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:absolute md:inset-auto md:right-4 md:top-1/2 md:-translate-y-1/2 md:w-[380px] md:h-[480px]'
-                  : 'hidden'
+                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:static md:inset-auto md:w-auto md:h-auto md:translate-y-0 md:rounded-none md:border-0 md:shadow-none'
+                  : 'hidden md:flex'
               }`}
             >
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
@@ -2595,19 +2595,11 @@ function App() {
                   <button
                     type="button"
                     onClick={() => setMobileChatOpen(false)}
-                    className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-slate-200 hover:bg-white/[0.12] shrink-0 flex items-center gap-1.5 text-xs"
+                    className="md:hidden px-2.5 py-1.5 rounded-lg bg-white/[0.06] border border-white/[0.1] text-slate-200 hover:bg-white/[0.12] shrink-0 flex items-center gap-1.5 text-xs"
                     title="トーク一覧に戻る"
                   >
                     <ChevronLeft className="w-3.5 h-3.5" />
                     <span>戻る</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setMobileChatOpen(false)}
-                    className="md:hidden p-1.5 rounded-lg bg-white/[0.05] text-slate-300"
-                    title="トーク一覧に戻る"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
                   </button>
                   <div className="min-w-0">
                     <h3 className="text-sm font-medium text-[#F5F5F0] truncate">{activeRoom.name}</h3>
