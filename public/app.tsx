@@ -2596,8 +2596,20 @@ function App() {
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
                     type="button"
+                    onClick={() => {
+                      setActiveTab('home');
+                      setMobileChatOpen(false);
+                    }}
+                    className="p-1.5 rounded-lg bg-white/[0.05] text-slate-300 hover:text-white hover:bg-white/[0.1] shrink-0"
+                    title="ホームに戻る"
+                  >
+                    <Home className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => setMobileChatOpen(false)}
                     className="md:hidden p-1.5 rounded-lg bg-white/[0.05] text-slate-300"
+                    title="トーク一覧に戻る"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
