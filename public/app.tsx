@@ -2584,12 +2584,7 @@ function App() {
             </div>
 
             <div
-              className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${
-                mobileChatOpen
-                  ? 'flex fixed inset-3 top-20 bottom-20 z-40 rounded-2xl border border-white/[0.12] shadow-2xl md:!static md:!inset-auto md:!right-auto md:!top-auto md:!bottom-auto md:!left-auto md:!w-auto md:!h-auto md:!translate-y-0 md:!rounded-none md:!border-0 md:!shadow-none'
-                  : 'hidden md:flex'
-              }`}
-            >
+              className={`flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl ${,                mobileChatOpen,                  ? 'flex rounded-2xl border border-white/[0.12] shadow-2xl md:rounded-none md:border-0 md:shadow-none',                  : 'hidden md:flex',              }`},              style={mobileChatOpen && typeof window !== 'undefined' && window.innerWidth < 768,                ? { position: 'fixed', left: '12px', right: '12px', top: '80px', bottom: '80px', zIndex: 40 },                : { position: 'static', inset: 'auto', width: 'auto', height: 'auto', transform: 'none' }}
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
