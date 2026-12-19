@@ -824,3 +824,14 @@ button:active,.btn:active{transform:scale(.98)}
   .study-feedback-prompt{font-size:22px}
   .study-correct-answer{font-size:19px}
 }
+
+.nova-talk-shell{display:grid;grid-template-columns:300px minmax(0,1fr)}
+.nova-talk-list{display:flex!important;min-width:0}
+.nova-talk-chat{display:flex!important;min-width:0}
+@media(max-width:767px){
+ .nova-talk-shell{display:flex}
+ .nova-talk-shell:not(.chat-open) .nova-talk-list{display:flex!important;width:100%;border-right:0}
+ .nova-talk-shell:not(.chat-open) .nova-talk-chat{display:none!important}
+ .nova-talk-shell.chat-open .nova-talk-list{display:none!important}
+ .nova-talk-shell.chat-open .nova-talk-chat{display:flex!important;width:100%}
+}
