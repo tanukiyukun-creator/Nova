@@ -829,7 +829,24 @@ button:active,.btn:active{transform:scale(.98)}
 .nova-talk-list{display:flex!important;min-width:0}
 .nova-talk-chat{display:flex!important;min-width:0}
 @media(max-width:767px){
- .nova-talk-shell{display:flex}
+ /* Nova Talk responsive layout: PC + iPad landscape use two panes; portrait/tablet uses list -> chat */
+.nova-talk-shell{display:flex}
+.nova-talk-list{display:flex!important;min-width:0;width:100%}
+.nova-talk-chat{display:none!important;min-width:0}
+.nova-talk-shell.chat-open .nova-talk-list{display:none!important}
+.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important;width:100%}
+
+@media (min-width:1024px){
+ .nova-talk-shell{display:grid;grid-template-columns:300px minmax(0,1fr)}
+ .nova-talk-list,.nova-talk-chat{display:flex!important;width:auto}
+ .nova-talk-shell.chat-open .nova-talk-list,.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important}
+}
+@media (min-width:768px) and (orientation:landscape) and (max-width:1023px){
+ .nova-talk-shell{display:grid;grid-template-columns:minmax(250px,34%) minmax(0,1fr)}
+ .nova-talk-list,.nova-talk-chat{display:flex!important;width:auto}
+ .nova-talk-shell.chat-open .nova-talk-list,.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important}
+}
+@media (min-width:768px) and (max-width:1023px) and (orientation:portrait){
  .nova-talk-shell:not(.chat-open) .nova-talk-list{display:flex!important;width:100%;border-right:0}
  .nova-talk-shell:not(.chat-open) .nova-talk-chat{display:none!important}
  .nova-talk-shell.chat-open .nova-talk-list{display:none!important}
