@@ -2320,9 +2320,9 @@ function App() {
         )}
 
         {activeTab === 'talk' && (
-          <div className="relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full mx-auto h-[560px] max-h-[calc(100vh-13rem)] min-h-[420px] flex md:max-w-[820px]">
+          <div className={`nova-talk-shell relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full mx-auto h-[560px] max-h-[calc(100vh-13rem)] min-h-[420px]${activeRoomId ? ' chat-open' : ''}`}>
             <div
-              className={`w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
+              className={`nova-talk-list w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
                 mobileChatOpen ? 'hidden md:flex' : 'flex'
               }`}
             >
@@ -2563,7 +2563,7 @@ function App() {
             </div>
 
             {activeRoomId ? (
-              <div className="flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl">
+              <div className="nova-talk-chat flex-1 min-w-0 flex flex-col bg-[#0B0F1A]/95 backdrop-blur-xl">
               <div className="p-4 border-b border-white/[0.07] flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <button
