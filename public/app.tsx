@@ -2322,9 +2322,7 @@ function App() {
         {activeTab === 'talk' && (
           <div className={`nova-talk-shell relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full mx-auto h-[560px] max-h-[calc(100vh-13rem)] min-h-[420px]${activeRoomId ? ' chat-open' : ''}`}>
             <div
-              className={`nova-talk-list w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60 ${
-                mobileChatOpen ? 'hidden md:flex' : 'flex'
-              }`}
+              className="nova-talk-list w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60"
             >
               <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#F5F5F0]">トーク一覧</h2>
