@@ -15,6 +15,7 @@ import {
   Calendar,
   ClipboardList,
   Settings,
+  Gamepad2,
   Phone,
   Video,
   PhoneOff,
@@ -3216,6 +3217,27 @@ function App() {
           </div>
         )}
 
+        {activeTab === 'games' && (
+          <div className="space-y-6">
+            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-6 sm:p-8 shadow-xl">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="w-10 h-10 rounded-xl bg-[#C5A059]/10 border border-[#D4AF37]/25 flex items-center justify-center">
+                  <Gamepad2 className="w-5 h-5 text-[#D4AF37]" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold text-[#F5F5F0]">ゲーム</h2>
+                  <p className="text-xs text-slate-400">Novaで遊べるゲーム</p>
+                </div>
+              </div>
+              <div className="mt-6 rounded-xl border border-dashed border-white/[0.1] bg-white/[0.02] p-8 text-center">
+                <Gamepad2 className="w-8 h-8 mx-auto text-slate-500 mb-3" />
+                <p className="text-sm text-slate-300">現在プレイできるゲームはありません</p>
+                <p className="text-xs text-slate-500 mt-1">ゲームが追加されると、ここからプレイできます。</p>
+              </div>
+            </section>
+          </div>
+        )}
+
         {activeTab === 'settings' && (
           <div className="space-y-6">
             <section className="rounded-2xl bg-[#0D121F]/80 backdrop-blur-xl border border-white/[0.08] p-5 sm:p-6 shadow-xl">
@@ -3344,13 +3366,14 @@ function App() {
 
       {/* 下部ナビゲーション */}
       <nav className="fixed bottom-0 inset-x-0 z-40 bg-[#07090F]/90 backdrop-blur-2xl border-t border-white/[0.08]">
-        <div className="max-w-5xl mx-auto px-2 h-18 py-1.5 grid grid-cols-6 gap-1">
+        <div className="max-w-6xl mx-auto px-2 h-18 py-1.5 grid grid-cols-7 gap-1">
           {[
             { id: 'home', label: 'ホーム', icon: Home },
             { id: 'talk', label: 'トーク', icon: MessageSquare, badge: totalUnreadCount },
             { id: 'study', label: '学習', icon: BookOpen },
             { id: 'schedule', label: '予定', icon: Calendar },
             { id: 'board', label: '掲示板', icon: ClipboardList },
+            { id: 'games', label: 'ゲーム', icon: Gamepad2 },
             { id: 'settings', label: '設定', icon: Settings },
           ].map((nav) => {
             const Icon = nav.icon;
