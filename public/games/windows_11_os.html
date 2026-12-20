@@ -1,0 +1,1435 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Windows 11</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;600;700&family=Cascadia+Code:wght@400;600&display=swap');
+
+        :root {
+            --win-accent: #0078d4;
+            --win-accent-light: #60cdff;
+            --mica-bg: rgba(32, 32, 32, 0.80);
+            --mica-solid: #202020;
+            --mica-flyout: rgba(28, 28, 30, 0.86);
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-strong: rgba(255, 255, 255, 0.14);
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            font-family: 'Segoe UI Variable Display', 'Segoe UI', 'Yu Gothic UI', 'Noto Sans JP', sans-serif;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+            background-color: #000;
+            color: #f3f3f3;
+        }
+
+        /* 画面輝度調整用オーバーレイ（設定・クイック設定連動） */
+        #brightness-overlay {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 9999;
+            transition: opacity 0.15s ease;
+        }
+
+        /* 侵食度ビネット */
+        #horror-vignette {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 5;
+            background: radial-gradient(circle at center, transparent 55%, rgba(0, 0, 0, 0) 100%);
+            transition: background 2s ease;
+        }
+        body.stage-2 #horror-vignette {
+            background: radial-gradient(circle at center, transparent 48%, rgba(25, 0, 5, 0.45) 100%);
+        }
+        body.stage-3 #horror-vignette {
+            background: radial-gradient(circle at center, transparent 40%, rgba(65, 0, 8, 0.68) 100%);
+        }
+
+        /* Windows 11 Bloom ダーク壁紙 */
+        #wallpaper {
+            position: fixed;
+            inset: 0;
+            background: radial-gradient(circle at 50% 45%, #0a1f3d 0%, #040c1a 60%, #010308 100%);
+            z-index: 0;
+            overflow: hidden;
+            transition: filter 2s ease, background 2s ease;
+        }
+
+        .bloom-petal {
+            position: absolute;
+            border-radius: 45% 55% 62% 38% / 52% 38% 62% 48%;
+            filter: blur(22px);
+            transition: all 2.5s ease;
+        }
+        .bloom-1 {
+            width: 68vmax;
+            height: 68vmax;
+            top: 6%;
+            left: 16%;
+            background: radial-gradient(ellipse at center, rgba(0, 120, 212, 0.58) 0%, rgba(15, 76, 175, 0.28) 45%, transparent 72%);
+            transform: rotate(-14deg);
+        }
+        .bloom-2 {
+            width: 54vmax;
+            height: 54vmax;
+            bottom: 4%;
+            right: 12%;
+            background: radial-gradient(ellipse at center, rgba(96, 205, 255, 0.42) 0%, rgba(30, 64, 175, 0.30) 48%, transparent 74%);
+            transform: rotate(22deg);
+        }
+        .bloom-3 {
+            width: 38vmax;
+            height: 38vmax;
+            top: 24%;
+            left: 33%;
+            background: radial-gradient(circle, rgba(147, 197, 253, 0.32) 0%, rgba(15, 23, 42, 0.1) 62%, transparent 78%);
+            filter: blur(14px);
+        }
+
+        /* 侵食度上昇時の壁紙変色 */
+        body.stage-2 .bloom-1 {
+            background: radial-gradient(ellipse at center, rgba(136, 19, 55, 0.45) 0%, rgba(40, 10, 25, 0.25) 50%, transparent 74%);
+        }
+        body.stage-3 .bloom-1, body.stage-3 .bloom-2 {
+            background: radial-gradient(ellipse at center, rgba(153, 27, 27, 0.55) 0%, rgba(30, 0, 0, 0.35) 55%, transparent 74%);
+        }
+
+        /* 壁紙の奥に浮かび上がるシルエット */
+        #wallpaper-entity {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 2.8s ease;
+        }
+
+        /* Mica / Acrylic ガラスモーフィズム */
+        .mica-window {
+            background: var(--mica-bg);
+            backdrop-filter: blur(32px) saturate(150%);
+            -webkit-backdrop-filter: blur(32px) saturate(150%);
+            border: 1px solid var(--border-strong);
+            border-radius: 8px;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 1px rgba(255, 255, 255, 0.18);
+        }
+
+        .mica-flyout {
+            background: var(--mica-flyout);
+            backdrop-filter: blur(36px) saturate(160%);
+            -webkit-backdrop-filter: blur(36px) saturate(160%);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 8px;
+            box-shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+        }
+
+        .taskbar-glass {
+            background: rgba(24, 24, 28, 0.76);
+            backdrop-filter: blur(28px) saturate(150%);
+            -webkit-backdrop-filter: blur(28px) saturate(150%);
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+        }
+
+        /* デスクトップアイコン */
+        .win11-icon {
+            width: 84px;
+            padding: 7px 4px;
+            border-radius: 4px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            border: 1px solid transparent;
+            transition: background-color 0.12s ease, border-color 0.12s ease, transform 0.15s ease;
+            cursor: default;
+        }
+        .win11-icon:hover {
+            background-color: rgba(255, 255, 255, 0.08);
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+        .win11-icon.selected {
+            background-color: rgba(255, 255, 255, 0.14);
+            border-color: rgba(255, 255, 255, 0.24);
+        }
+        .win11-icon-label {
+            font-size: 11.5px;
+            line-height: 1.25;
+            margin-top: 5px;
+            color: #ffffff;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.7);
+            word-break: keep-all;
+        }
+
+        /* タスクバーボタン */
+        .tb-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 5px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            transition: background-color 0.14s ease, transform 0.1s ease;
+        }
+        .tb-btn:hover { background-color: rgba(255, 255, 255, 0.09); }
+        .tb-btn:active { transform: scale(0.92); }
+        .tb-btn.open::after {
+            content: '';
+            position: absolute;
+            bottom: 2px;
+            width: 6px;
+            height: 3px;
+            border-radius: 2px;
+            background-color: #9ca3af;
+            transition: width 0.2s ease, background-color 0.2s ease;
+        }
+        .tb-btn.active { background-color: rgba(255, 255, 255, 0.12); }
+        .tb-btn.active::after {
+            width: 16px;
+            background-color: var(--win-accent-light);
+        }
+
+        /* ウィンドウ操作ボタン */
+        .win-ctrl-btn {
+            width: 46px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #e5e7eb;
+            transition: background-color 0.12s ease;
+        }
+        .win-ctrl-btn:hover { background-color: rgba(255, 255, 255, 0.08); }
+        .win-ctrl-close:hover { background-color: #c42b1c !important; color: #ffffff !important; }
+
+        /* スクロールバー */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.36); }
+
+        .selectable { user-select: text; }
+        .font-term { font-family: 'Cascadia Code', 'Consolas', 'Noto Sans JP', monospace; }
+
+        /* トースト通知 */
+        @keyframes toastSlideIn {
+            from { transform: translateX(115%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        .toast-enter { animation: toastSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+        /* グリッチ・振動 */
+        @keyframes glitchShift {
+            0%, 100% { transform: translate(0, 0) skew(0deg); filter: none; }
+            20% { transform: translate(-4px, 1px) skew(-0.6deg); filter: hue-rotate(40deg) contrast(1.25); }
+            50% { transform: translate(4px, -2px) skew(0.6deg); filter: invert(0.08); }
+            80% { transform: translate(-2px, -1px); }
+        }
+        .screen-glitch { animation: glitchShift 0.14s infinite; }
+
+        @keyframes iconJitter {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-1.5px, 1px); }
+            75% { transform: translate(1.5px, -1px); }
+        }
+        .icon-jitter { animation: iconJitter 0.25s infinite; }
+    </style>
+</head>
+<body>
+
+    <div id="brightness-overlay"></div>
+    <div id="horror-vignette"></div>
+
+    <!-- ==========================================
+         Windows 11 ロック画面 → サインイン画面
+         ========================================== -->
+    <div id="lock-screen" class="fixed inset-0 z-[9000] flex flex-col justify-between items-center py-16 px-6 transition-all duration-700 cursor-pointer"
+         style="background: radial-gradient(circle at 50% 42%, #0e2850 0%, #050d1c 65%, #000000 100%);">
+        <!-- ロック画面クロック（1段階目） -->
+        <div id="lock-clock-view" class="flex flex-col items-center text-center mt-6 transition-all duration-500">
+            <div id="lock-time" class="text-7xl sm:text-8xl font-semibold tracking-tight text-white drop-shadow-lg">16:57</div>
+            <div id="lock-date" class="text-lg sm:text-xl font-normal text-gray-200 mt-2">12月17日 木曜日</div>
+            <div class="mt-16 text-xs text-gray-300/80 animate-pulse">クリック または Enter キーを押してサインイン</div>
+        </div>
+
+        <!-- サインインカード（2段階目） -->
+        <div id="login-view" class="hidden flex-col items-center space-y-4 my-auto transition-all duration-500">
+            <div class="w-24 h-24 rounded-full bg-gradient-to-tr from-slate-700 to-slate-500 border-2 border-white/25 flex items-center justify-center shadow-2xl">
+                <svg class="w-14 h-14 text-gray-200" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+                </svg>
+            </div>
+            <div class="text-center">
+                <div class="text-2xl font-semibold text-white tracking-wide">User</div>
+                <div class="text-xs text-blue-300/85 mt-0.5">Windows Hello • ローカルアカウント</div>
+            </div>
+            <button id="btn-signin" class="px-10 py-2 rounded bg-white/15 hover:bg-white/25 active:bg-white/10 border border-white/25 text-sm font-medium text-white backdrop-blur-md transition shadow-xl">
+                サインイン
+            </button>
+            <p class="text-[11px] text-gray-400 max-w-xs text-center">
+                ※Web Audioによる音響演出あり。デスクトップへログインします。
+            </p>
+        </div>
+
+        <!-- 右下アイコン -->
+        <div class="w-full flex justify-end items-center gap-5 text-gray-200 text-xs px-4">
+            <span title="インターネット アクセス">📶</span>
+            <span title="アクセシビリティ">♿</span>
+            <span title="電源">⏻</span>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         メインデスクトップ環境
+         ========================================== -->
+    <div id="desktop-env" class="hidden w-full h-full relative">
+        <!-- Windows 11 Bloom 壁紙 -->
+        <div id="wallpaper">
+            <div class="bloom-petal bloom-1"></div>
+            <div class="bloom-petal bloom-2"></div>
+            <div class="bloom-petal bloom-3"></div>
+
+            <!-- 侵食度進行時に浮かび上がる輪郭と追従する瞳 -->
+            <div id="wallpaper-entity">
+                <svg class="w-80 h-80 sm:w-[460px] sm:h-[460px]" viewBox="0 0 240 240">
+                    <path d="M52,240 C52,172 82,148 120,148 C158,148 188,172 188,240 Z" fill="rgba(0,0,0,0.72)"/>
+                    <ellipse cx="120" cy="104" rx="33" ry="43" fill="rgba(0,0,0,0.78)"/>
+                    <ellipse cx="107" cy="100" rx="4.6" ry="2.6" fill="#7f1d1d"/>
+                    <circle id="pupil-l" cx="107" cy="100" r="1.5" fill="#fca5a5"/>
+                    <ellipse cx="133" cy="100" rx="4.6" ry="2.6" fill="#7f1d1d"/>
+                    <circle id="pupil-r" cx="133" cy="100" r="1.5" fill="#fca5a5"/>
+                </svg>
+            </div>
+        </div>
+
+        <!-- デスクトップ領域 -->
+        <div id="desktop-area" class="relative w-full h-[calc(100vh-48px)] p-3 overflow-hidden z-10">
+            <div id="desktop-icons" class="grid grid-flow-col grid-rows-6 gap-2 w-fit h-full content-start"></div>
+            <div id="windows-container" class="absolute inset-0 pointer-events-none"></div>
+        </div>
+
+        <!-- トースト通知コンテナ -->
+        <div id="toast-container" class="fixed bottom-14 right-3 z-[7500] flex flex-col gap-2.5 w-80 max-w-[92vw] pointer-events-none"></div>
+
+        <!-- スタートメニュー -->
+        <div id="start-menu" class="hidden fixed bottom-14 left-1/2 -translate-x-1/2 w-[94vw] max-w-[560px] mica-flyout z-[8000] p-6 text-white">
+            <div class="relative mb-5">
+                <span class="absolute left-3.5 top-2 text-gray-400 text-xs">🔍</span>
+                <input id="start-search-input" type="text" placeholder="アプリ、設定、ドキュメントを検索"
+                       class="w-full bg-[#1a1a1c]/90 border border-white/10 focus:border-[#60cdff] rounded-full py-1.5 pl-9 pr-4 text-xs text-white outline-none">
+            </div>
+
+            <div class="mb-5">
+                <div class="flex justify-between items-center mb-3 px-1">
+                    <span class="text-xs font-semibold text-gray-200">ピン留め済み</span>
+                    <span class="text-[11px] bg-white/10 px-2 py-0.5 rounded text-gray-300">すべて &gt;</span>
+                </div>
+                <div id="start-pinned-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-2 text-center"></div>
+            </div>
+
+            <div class="mb-4">
+                <div class="text-xs font-semibold text-gray-200 mb-2 px-1">おすすめ</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                    <div onclick="openFile('readme')" class="flex items-center gap-2.5 p-2 rounded hover:bg-white/10 cursor-pointer">
+                        <span id="rec-icon-1"></span>
+                        <div class="truncate">
+                            <div class="text-gray-100 truncate">読んでください.txt</div>
+                            <div class="text-[10px] text-gray-400">デスクトップ • 昨日</div>
+                        </div>
+                    </div>
+                    <div onclick="openFile('audit_log')" class="flex items-center gap-2.5 p-2 rounded hover:bg-white/10 cursor-pointer">
+                        <span id="rec-icon-2"></span>
+                        <div class="truncate">
+                            <div class="text-gray-100 truncate">監視ログ_2026.txt</div>
+                            <div class="text-[10px] text-gray-400">ドキュメント • 2時間前</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pt-3 border-t border-white/10 flex justify-between items-center px-1">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-7 h-7 rounded-full bg-slate-600 flex items-center justify-center text-xs font-bold">U</div>
+                    <span class="text-xs text-gray-200">User</span>
+                </div>
+                <div class="relative">
+                    <button id="btn-power-menu" class="p-2 rounded hover:bg-white/10 text-gray-200 text-sm" title="電源">⏻</button>
+                    <div id="power-dropdown" class="hidden absolute bottom-10 right-0 w-44 mica-flyout p-1.5 text-xs space-y-1">
+                        <button onclick="location.reload()" class="w-full text-left px-3 py-1.5 rounded hover:bg-white/10 flex items-center gap-2">🔄 再起動</button>
+                        <button onclick="attemptShutdown()" class="w-full text-left px-3 py-1.5 rounded hover:bg-white/10 flex items-center gap-2">⏻ シャットダウン</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- クイック設定フライアウト -->
+        <div id="quick-settings" class="hidden fixed bottom-14 right-3 w-80 mica-flyout z-[8000] p-4 text-xs text-white space-y-4">
+            <div class="grid grid-cols-3 gap-2">
+                <div class="bg-[#0078d4] text-white p-2.5 rounded flex flex-col justify-between h-14">
+                    <span>📶</span><span class="font-medium text-[11px]">Wi-Fi</span>
+                </div>
+                <div class="bg-white/10 p-2.5 rounded flex flex-col justify-between h-14">
+                    <span>🔵</span><span class="font-medium text-[11px]">Bluetooth</span>
+                </div>
+                <div class="bg-white/10 p-2.5 rounded flex flex-col justify-between h-14">
+                    <span>🌙</span><span class="font-medium text-[11px]">夜間モード</span>
+                </div>
+            </div>
+            <!-- 明るさスライダー -->
+            <div class="flex items-center gap-3">
+                <span class="text-sm">☀️</span>
+                <input id="brightness-slider" type="range" min="30" max="100" value="100" class="flex-1 accent-[#60cdff] cursor-pointer h-1 bg-white/20 rounded-lg">
+                <span id="brightness-val" class="w-8 text-right font-mono text-[11px]">100</span>
+            </div>
+            <!-- 音量スライダー -->
+            <div class="flex items-center gap-3">
+                <button id="btn-mute-toggle" class="text-sm hover:text-blue-400">🔊</button>
+                <input id="volume-slider" type="range" min="0" max="100" value="75" class="flex-1 accent-[#60cdff] cursor-pointer h-1 bg-white/20 rounded-lg">
+                <span id="volume-val" class="w-8 text-right font-mono text-[11px]">75</span>
+            </div>
+            <div class="pt-2 border-t border-white/10 flex justify-between text-[11px] text-gray-400">
+                <span>🔋 92%</span>
+                <button onclick="openApp('settings')" class="hover:text-white">⚙️ すべての設定</button>
+            </div>
+        </div>
+
+        <!-- 通知センター＆カレンダー -->
+        <div id="notif-center" class="hidden fixed bottom-14 right-3 w-80 mica-flyout z-[8000] p-4 text-xs text-white space-y-4">
+            <div class="flex justify-between items-center">
+                <span class="font-semibold text-gray-200">通知</span>
+                <button onclick="document.getElementById('notif-history').innerHTML='<div class=\'text-gray-500 text-center py-4\'>新しい通知はありません</div>'" class="text-[11px] text-blue-400 hover:underline">すべてクリア</button>
+            </div>
+            <div id="notif-history" class="space-y-2 max-h-40 overflow-y-auto">
+                <div class="bg-white/5 border border-white/10 rounded p-2.5 text-[11px]">
+                    <div class="text-blue-300 font-medium">Windows セキュリティ</div>
+                    <div class="text-gray-300 mt-0.5">前回のスキャンで 1 件の要確認項目が見つかりました。</div>
+                </div>
+            </div>
+            <div class="pt-3 border-t border-white/10">
+                <div class="font-semibold text-gray-200 mb-2">2026年 12月</div>
+                <div class="grid grid-cols-7 gap-1 text-center text-[11px] text-gray-400">
+                    <span>日</span><span>月</span><span>火</span><span>水</span><span>木</span><span>金</span><span>土</span>
+                    <span></span><span></span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span>
+                    <span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span>
+                    <span>13</span><span>14</span><span>15</span><span>16</span><span class="bg-[#0078d4] text-white rounded-full">17</span><span>18</span><span>19</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- タスクバー -->
+        <div id="taskbar" class="fixed bottom-0 inset-x-0 h-12 taskbar-glass z-[8500] px-3 flex items-center justify-between">
+            <div class="hidden md:flex items-center gap-2 px-2.5 py-1 rounded hover:bg-white/10 cursor-pointer text-xs">
+                <span class="text-base">🌙</span>
+                <div>
+                    <div class="font-medium text-gray-100 leading-tight">7°C</div>
+                    <div class="text-[10px] text-gray-400 leading-tight">晴れ</div>
+                </div>
+            </div>
+            <div class="md:hidden w-6"></div>
+
+            <div class="flex items-center gap-1">
+                <button id="tb-start" class="tb-btn" title="スタート">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24">
+                        <defs><linearGradient id="win11grad" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#60cdff"/><stop offset="100%" stop-color="#0078d4"/></linearGradient></defs>
+                        <rect x="2" y="2" width="9.2" height="9.2" rx="1" fill="url(#win11grad)"/>
+                        <rect x="12.8" y="2" width="9.2" height="9.2" rx="1" fill="url(#win11grad)"/>
+                        <rect x="2" y="12.8" width="9.2" height="9.2" rx="1" fill="url(#win11grad)"/>
+                        <rect x="12.8" y="12.8" width="9.2" height="9.2" rx="1" fill="url(#win11grad)"/>
+                    </svg>
+                </button>
+                <button onclick="toggleStartMenu(true)" class="hidden sm:flex items-center gap-2 bg-white/10 hover:bg-white/15 border border-white/10 rounded-full px-3.5 h-8 text-xs text-gray-300 mr-1 transition">
+                    <span>🔍</span><span>検索</span>
+                </button>
+                <div id="taskbar-apps" class="flex items-center gap-1"></div>
+            </div>
+
+            <div class="flex items-center gap-1">
+                <button id="tb-ime" class="hidden sm:flex items-center px-1.5 py-1 rounded hover:bg-white/10 text-xs text-gray-200" title="日本語 IME">あ</button>
+                <button id="btn-quick-settings" class="flex items-center gap-2 px-2 py-1.5 rounded hover:bg-white/10 text-xs text-gray-200 transition">
+                    <span>📶</span><span id="tray-vol-icon">🔊</span><span class="hidden sm:inline">🔋</span>
+                </button>
+                <button id="tray-clock-btn" class="px-2 py-1 rounded hover:bg-white/10 text-right transition relative">
+                    <div id="tb-time" class="text-xs font-medium text-gray-100 leading-tight">16:57</div>
+                    <div id="tb-date" class="text-[11px] text-gray-300 leading-tight">2026/12/17</div>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         ブルースクリーン (BSOD)
+         ========================================== -->
+    <div id="bsod-screen" class="hidden fixed inset-0 bg-[#0078d4] text-white z-[9600] p-8 sm:p-20 flex flex-col justify-center">
+        <div class="max-w-3xl space-y-6">
+            <div class="text-7xl sm:text-8xl font-light">:(</div>
+            <div class="text-xl sm:text-2xl font-normal leading-relaxed">
+                デバイスに問題が発生したため、再起動する必要があります。<br>
+                エラー情報を収集しています。自動的に再起動します。
+            </div>
+            <div id="bsod-percent" class="text-xl font-light">0% 完了</div>
+            <div class="flex items-center gap-5 pt-4">
+                <div class="w-24 h-24 bg-white p-1.5 shrink-0">
+                    <svg viewBox="0 0 100 100" class="w-full h-full fill-[#0078d4]">
+                        <rect x="0" y="0" width="30" height="30"/><rect x="5" y="5" width="20" height="20" fill="#fff"/><rect x="10" y="10" width="10" height="10"/>
+                        <rect x="70" y="0" width="30" height="30"/><rect x="75" y="5" width="20" height="20" fill="#fff"/><rect x="80" y="10" width="10" height="10"/>
+                        <rect x="0" y="70" width="30" height="30"/><rect x="5" y="75" width="20" height="20" fill="#fff"/><rect x="10" y="80" width="10" height="10"/>
+                        <rect x="40" y="10" width="10" height="20"/><rect x="35" y="40" width="30" height="15"/><rect x="70" y="65" width="20" height="25"/>
+                    </svg>
+                </div>
+                <div class="text-xs sm:text-sm space-y-1.5 text-blue-100">
+                    <p>詳細については、https://www.windows.com/stopcode を参照してください</p>
+                    <p class="pt-1 font-mono" id="bsod-code">停止コード: SYSTEM_CORE_BREACH (0x00000417)</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- エンディング画面 -->
+    <div id="ending-overlay" class="hidden fixed inset-0 bg-black/95 z-[9800] flex items-center justify-center p-6 text-center">
+        <div id="ending-box" class="max-w-lg w-full space-y-6"></div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 1. Fluent Design インライン SVG アイコン群
+         * ==========================================
+         */
+        const ICONS = {
+            pc: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><rect x="6" y="8" width="36" height="25" rx="3" fill="#1e293b" stroke="#60cdff" stroke-width="2"/><rect x="9" y="11" width="30" height="19" rx="1" fill="#0078d4"/><rect x="19" y="33" width="10" height="5" fill="#94a3b8"/><rect x="13" y="38" width="22" height="3" rx="1.5" fill="#cbd5e1"/></svg>`,
+            recycle: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><path d="M12 14h24l-2 26a3 3 0 01-3 3H17a3 3 0 01-3-3L12 14z" fill="rgba(226,232,240,0.85)" stroke="#94a3b8" stroke-width="1.5"/><path d="M9 11h30" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/><path d="M19 11V8a2 2 0 012-2h6a2 2 0 012 2v3" stroke="#94a3b8" stroke-width="2"/></svg>`,
+            recycleFull: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><path d="M12 14h24l-2 26a3 3 0 01-3 3H17a3 3 0 01-3-3L12 14z" fill="rgba(185,28,28,0.65)" stroke="#f87171" stroke-width="1.5"/><circle cx="24" cy="28" r="5" fill="#000"/><circle cx="22.5" cy="27" r="1" fill="#ef4444"/><circle cx="25.5" cy="27" r="1" fill="#ef4444"/></svg>`,
+            edge: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><defs><linearGradient id="eg1" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#38bdf8"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient></defs><circle cx="24" cy="24" r="18" fill="url(#eg1)"/><path d="M12 26c0-7 6-12 14-12 6 0 11 4 11 9 0 4-3 6-8 6-6 0-10-4-10-8" fill="none" stroke="#6ee7b7" stroke-width="5" stroke-linecap="round"/></svg>`,
+            explorer: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><path d="M5 13a3 3 0 013-3h12l4 4h16a3 3 0 013 3v20a3 3 0 01-3 3H8a3 3 0 01-3-3V13z" fill="#fbbf24"/><rect x="5" y="18" width="38" height="22" rx="3" fill="#f59e0b"/><rect x="16" y="25" width="16" height="4" rx="2" fill="#fef3c7"/></svg>`,
+            notepad: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><rect x="10" y="6" width="28" height="36" rx="4" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1.5"/><rect x="15" y="14" width="18" height="2.5" rx="1" fill="#0284c7"/><rect x="15" y="21" width="18" height="2.5" rx="1" fill="#0284c7"/><rect x="15" y="28" width="12" height="2.5" rx="1" fill="#0284c7"/></svg>`,
+            photos: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><rect x="6" y="9" width="36" height="30" rx="4" fill="#0284c7"/><path d="M6 31l10-9 8 7 8-8 10 10v4a4 4 0 01-4 4H10a4 4 0 01-4-4v-4z" fill="#38bdf8"/><circle cx="16" cy="18" r="3.5" fill="#fde047"/></svg>`,
+            recorder: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><rect x="18" y="8" width="12" height="20" rx="6" fill="#ef4444"/><path d="M12 24a12 12 0 0024 0" fill="none" stroke="#94a3b8" stroke-width="3" stroke-linecap="round"/><path d="M24 36v6M18 42h12" stroke="#cbd5e1" stroke-width="3" stroke-linecap="round"/></svg>`,
+            terminal: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><rect x="5" y="9" width="38" height="30" rx="4" fill="#18181b" stroke="#52525b" stroke-width="1.5"/><path d="M13 19l6 5-6 5M23 29h10" fill="none" stroke="#60cdff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+            settings: `<svg class="w-9 h-9 drop-shadow" viewBox="0 0 48 48"><circle cx="24" cy="24" r="14" fill="none" stroke="#94a3b8" stroke-width="6" stroke-dasharray="6 4"/><circle cx="24" cy="24" r="8" fill="#1e293b" stroke="#60cdff" stroke-width="2.5"/></svg>`,
+            fileTxt: `<svg class="w-5 h-5" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2" fill="#e0f2fe"/><path d="M8 8h8M8 12h8M8 16h5" stroke="#0284c7" stroke-width="1.8" stroke-linecap="round"/></svg>`
+        };
+
+        /**
+         * ==========================================
+         * 2. Web Audio API 音響エンジン
+         * ==========================================
+         */
+        class Win11Audio {
+            constructor() {
+                this.ctx = null;
+                this.volume = 0.75;
+                this.muted = false;
+                this.droneGain = null;
+                this.droneStarted = false;
+            }
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    this.ctx = new AC();
+                }
+                if (this.ctx.state === 'suspended') this.ctx.resume();
+            }
+            lvl(b) { return this.muted ? 0 : b * this.volume; }
+            setVolume(v) {
+                this.volume = v / 100;
+                if (this.droneGain && this.ctx) {
+                    this.droneGain.gain.setTargetAtTime(this.lvl(0.04), this.ctx.currentTime, 0.1);
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.droneGain && this.ctx) {
+                    this.droneGain.gain.setTargetAtTime(this.lvl(0.04), this.ctx.currentTime, 0.1);
+                }
+                return this.muted;
+            }
+            playSignIn() {
+                this.init();
+                const now = this.ctx.currentTime;
+                [329.63, 440, 554.37, 659.25].forEach((f, i) => {
+                    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = 'sine'; o.frequency.setValueAtTime(f, now + i * 0.13);
+                    g.gain.setValueAtTime(0.001, now + i * 0.13);
+                    g.gain.linearRampToValueAtTime(this.lvl(0.08), now + i * 0.13 + 0.05);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.13 + 1.25);
+                    o.connect(g); g.connect(this.ctx.destination);
+                    o.start(now + i * 0.13); o.stop(now + i * 0.13 + 1.3);
+                });
+            }
+            playNotify(creepy = false) {
+                this.init();
+                const now = this.ctx.currentTime;
+                (creepy ? [587.33, 415.30] : [587.33, 880]).forEach((f, i) => {
+                    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o.type = creepy ? 'triangle' : 'sine';
+                    o.frequency.setValueAtTime(f, now + i * 0.11);
+                    g.gain.setValueAtTime(0.001, now + i * 0.11);
+                    g.gain.linearRampToValueAtTime(this.lvl(0.08), now + i * 0.11 + 0.02);
+                    g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.11 + 0.42);
+                    o.connect(g); g.connect(this.ctx.destination);
+                    o.start(now + i * 0.11); o.stop(now + i * 0.11 + 0.45);
+                });
+            }
+            playError() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = 'triangle'; o.frequency.setValueAtTime(160, now);
+                o.frequency.linearRampToValueAtTime(125, now + 0.22);
+                g.gain.setValueAtTime(this.lvl(0.14), now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(now); o.stop(now + 0.25);
+            }
+            playKey() {
+                this.init();
+                const now = this.ctx.currentTime;
+                const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = 'square'; o.frequency.setValueAtTime(340 + Math.random() * 140, now);
+                g.gain.setValueAtTime(this.lvl(0.02), now);
+                g.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(now); o.stop(now + 0.04);
+            }
+            playStatic(dur = 0.35, level = 0.1) {
+                this.init();
+                const size = this.ctx.sampleRate * dur;
+                const buf = this.ctx.createBuffer(1, size, this.ctx.sampleRate);
+                const data = buf.getChannelData(0);
+                for (let i = 0; i < size; i++) data[i] = Math.random() * 2 - 1;
+                const s = this.ctx.createBufferSource(); s.buffer = buf;
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(this.lvl(level), this.ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.0001, this.ctx.currentTime + dur);
+                s.connect(g); g.connect(this.ctx.destination); s.start();
+            }
+            startDrone(intensity = 1) {
+                this.init();
+                if (!this.droneStarted) {
+                    const o = this.ctx.createOscillator();
+                    const f = this.ctx.createBiquadFilter();
+                    this.droneGain = this.ctx.createGain();
+                    o.type = 'sawtooth'; o.frequency.setValueAtTime(48, this.ctx.currentTime);
+                    f.type = 'lowpass'; f.frequency.setValueAtTime(110, this.ctx.currentTime);
+                    this.droneGain.gain.setValueAtTime(0.001, this.ctx.currentTime);
+                    this.droneGain.gain.linearRampToValueAtTime(this.lvl(0.03 * intensity), this.ctx.currentTime + 2);
+                    o.connect(f); f.connect(this.droneGain); this.droneGain.connect(this.ctx.destination);
+                    o.start();
+                    this.droneStarted = true;
+                } else if (this.droneGain) {
+                    this.droneGain.gain.setTargetAtTime(this.lvl(Math.min(0.11, 0.03 * intensity)), this.ctx.currentTime, 1);
+                }
+            }
+        }
+        const audio = new Win11Audio();
+
+        /**
+         * ==========================================
+         * 3. 状態管理・ファイルシステム
+         * ==========================================
+         */
+        const SECRET_PIN = '0417';
+        const state = {
+            corruption: 0,
+            stage: 1,
+            clues: new Set(),
+            coreUnlocked: false,
+            windows: {},
+            zIndex: 30,
+            activeWinId: null,
+            clockGlitched: false,
+            ghostTyped: false,
+            endingTriggered: false
+        };
+
+        const FILES = {
+            readme: {
+                name: '読んでください.txt', folder: 'デスクトップ', type: 'txt', date: '2026/12/16 23:18', size: '2 KB',
+                content: `もしあなたがこのPCを起動したなら、すぐにネットワークを切ってくれ。\n最初から「System_Core」というロックされたフォルダが存在していた。\n\n夜中、勝手にカメラが起動し、Edgeの検索履歴に俺が調べていない言葉が並んでいた。\n削除しようとしたが、カーネル権限でロックされている。\n\n解除PINの4桁は、ごみ箱の「パスワードのヒント.txt」と音声メモに残した。\n絶対に 0417 を見つけてターミナルから 'purge' を実行してくれ。\n\n――今、画面の反射に誰かが映った。`
+            },
+            audit_log: {
+                name: '監視ログ_2026.txt', folder: 'ドキュメント', type: 'txt', date: '2026/12/17 02:14', size: '4 KB',
+                content: `[Windows セキュリティ監査ログ]\n2026/12/17 02:14:03  警告: 未知のサービス 'mirror_eye.exe' がカメラデバイスを専有。\n2026/12/17 02:14:19  重大: ユーザーの視線およびカーソル座標の記録を開始。\n2026/12/17 02:15:02  通知: System_Core 保護キーが確認されました -> [04**]`
+            },
+            trash_fail: {
+                name: '削除失敗_1217.log', folder: 'ごみ箱', type: 'txt', date: '2026/12/17 03:04', size: '1 KB',
+                content: `ERR_ACCESS_DENIED: C:\\System_Core を削除できませんでした。\nプロセス 'mirror_eye.exe' が現在あなたを監視しているため、操作はブロックされました。`
+            },
+            pin_hint: {
+                name: 'パスワードのヒント.txt', folder: 'ごみ箱', type: 'txt', date: '2026/12/17 03:12', size: '1 KB',
+                content: `System_Core 解除PINメモ：\n前半2桁は監視ログにある「04」\n後半2桁は今日の「日付（17）」\n\n合わせて 4桁の数字 -> 0417`
+            },
+            pic_door: {
+                name: 'WEBCAM_0214.jpg', folder: 'ピクチャ', type: 'jpg', date: '2026/12/17 02:14', size: '1.6 MB',
+                caption: '深夜2時14分に自動保存された室内のキャプチャ。ドアの隙間からこちらを見つめる影が映っている。'
+            },
+            core_truth: {
+                name: 'KERNEL_TRUTH.txt', folder: 'System_Core', type: 'txt', date: '2026/12/17 04:17', size: '8 KB',
+                content: `【解析結果：System_Core / mirror_eye.exe】\nこのOSは画面を覗き込む観測者の意識を段階的に同期・取り込む異常プロトコルである。\n\n前所有者の同期は既に完了済み。\n現在の観測者（あなた）の同期率：上昇中\n\n■ 完全排除手順：\n「Windows ターミナル」で以下のコマンドを実行せよ。\n\n   purge\n\n※実行すると異常プロセスを強制終了し、安全に回復環境へ移行できる。`
+            }
+        };
+
+        const DESKTOP_LIST = [
+            { id: 'explorer', name: 'PC', icon: ICONS.pc },
+            { id: 'recycle', name: 'ごみ箱', icon: ICONS.recycle },
+            { id: 'edge', name: 'Microsoft Edge', icon: ICONS.edge },
+            { id: 'notepad', name: 'メモ帳', icon: ICONS.notepad },
+            { id: 'explorer_home', name: 'エクスプローラー', icon: ICONS.explorer },
+            { id: 'terminal', name: 'ターミナル', icon: ICONS.terminal },
+            { id: 'photos', name: 'フォト', icon: ICONS.photos },
+            { id: 'recorder', name: '音声メモ', icon: ICONS.recorder }
+        ];
+
+        const PINNED_APPS = [
+            { id: 'explorer', name: 'エクスプローラー', icon: ICONS.explorer },
+            { id: 'edge', name: 'Edge', icon: ICONS.edge },
+            { id: 'notepad', name: 'メモ帳', icon: ICONS.notepad },
+            { id: 'terminal', name: 'ターミナル', icon: ICONS.terminal },
+            { id: 'settings', name: '設定', icon: ICONS.settings },
+            { id: 'recorder', name: '音声メモ', icon: ICONS.recorder }
+        ];
+
+        /**
+         * ==========================================
+         * 4. 初期化・ロック画面・イベント
+         * ==========================================
+         */
+        window.onload = () => {
+            document.getElementById('rec-icon-1').innerHTML = ICONS.fileTxt;
+            document.getElementById('rec-icon-2').innerHTML = ICONS.fileTxt;
+            updateClocks();
+            setInterval(updateClocks, 1000);
+            setupEyeTracking();
+
+            // ロック画面 → サインイン画面
+            const lock = document.getElementById('lock-screen');
+            const unlockStep1 = () => {
+                document.getElementById('lock-clock-view').classList.add('hidden');
+                const login = document.getElementById('login-view');
+                login.classList.remove('hidden');
+                login.classList.add('flex');
+            };
+            lock.addEventListener('click', (e) => {
+                if (e.target.id === 'btn-signin') return;
+                unlockStep1();
+            });
+            window.addEventListener('keydown', (e) => {
+                if (!lock.classList.contains('hidden') && e.key === 'Enter') unlockStep1();
+            });
+
+            document.getElementById('btn-signin').addEventListener('click', () => {
+                audio.playSignIn();
+                lock.style.opacity = '0';
+                lock.style.transform = 'scale(1.04)';
+                setTimeout(() => {
+                    lock.classList.add('hidden');
+                    document.getElementById('desktop-env').classList.remove('hidden');
+                    initDesktop();
+                }, 480);
+            });
+
+            // タスクバーフライアウト制御
+            const hideAllFlyouts = () => {
+                document.getElementById('start-menu').classList.add('hidden');
+                document.getElementById('quick-settings').classList.add('hidden');
+                document.getElementById('notif-center').classList.add('hidden');
+                document.getElementById('power-dropdown').classList.add('hidden');
+            };
+            document.getElementById('tb-start').onclick = (e) => { e.stopPropagation(); toggleStartMenu(); };
+            document.getElementById('btn-quick-settings').onclick = (e) => {
+                e.stopPropagation();
+                const el = document.getElementById('quick-settings');
+                const show = el.classList.contains('hidden');
+                hideAllFlyouts();
+                if (show) el.classList.remove('hidden');
+            };
+            document.getElementById('tray-clock-btn').onclick = (e) => {
+                e.stopPropagation();
+                const el = document.getElementById('notif-center');
+                const show = el.classList.contains('hidden');
+                hideAllFlyouts();
+                if (show) el.classList.remove('hidden');
+            };
+            document.getElementById('btn-power-menu').onclick = (e) => {
+                e.stopPropagation();
+                document.getElementById('power-dropdown').classList.toggle('hidden');
+            };
+            document.getElementById('tb-ime').onclick = (e) => {
+                e.target.textContent = e.target.textContent === 'あ' ? 'A' : 'あ';
+            };
+
+            // 明るさスライダー（実際に画面輝度が変化）
+            const brightSlider = document.getElementById('brightness-slider');
+            brightSlider.addEventListener('input', (e) => {
+                const v = Number(e.target.value);
+                document.getElementById('brightness-val').textContent = v;
+                document.getElementById('brightness-overlay').style.opacity = ((100 - v) / 100) * 0.72;
+            });
+
+            // 音量スライダー
+            const volSlider = document.getElementById('volume-slider');
+            volSlider.addEventListener('input', (e) => {
+                const v = e.target.value;
+                document.getElementById('volume-val').textContent = v;
+                audio.setVolume(v);
+                document.getElementById('tray-vol-icon').textContent = v == 0 ? '🔇' : (v < 50 ? '🔉' : '🔊');
+            });
+            document.getElementById('btn-mute-toggle').onclick = () => {
+                const m = audio.toggleMute();
+                document.getElementById('btn-mute-toggle').textContent = m ? '🔇' : '🔊';
+                document.getElementById('tray-vol-icon').textContent = m ? '🔇' : '🔊';
+            };
+
+            document.getElementById('desktop-area').addEventListener('click', () => {
+                hideAllFlyouts();
+                document.querySelectorAll('.win11-icon').forEach(el => el.classList.remove('selected'));
+            });
+        };
+
+        function toggleStartMenu(focusSearch = false) {
+            document.getElementById('quick-settings').classList.add('hidden');
+            document.getElementById('notif-center').classList.add('hidden');
+            const m = document.getElementById('start-menu');
+            m.classList.toggle('hidden');
+            if (!m.classList.contains('hidden') && focusSearch) {
+                setTimeout(() => document.getElementById('start-search-input').focus(), 40);
+            }
+        }
+
+        function updateClocks() {
+            const now = new Date();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const mm = String(now.getMinutes()).padStart(2, '0');
+            document.getElementById('lock-time').textContent = `${hh}:${mm}`;
+            document.getElementById('lock-date').textContent = `${now.getMonth() + 1}月${now.getDate()}日 木曜日`;
+
+            const tbT = document.getElementById('tb-time');
+            const tbD = document.getElementById('tb-date');
+            if (state.clockGlitched) {
+                tbT.textContent = '02:14';
+                tbT.classList.add('text-red-400');
+                tbD.textContent = '見ている';
+            } else {
+                tbT.textContent = `${hh}:${mm}`;
+                tbD.textContent = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+            }
+        }
+
+        function initDesktop() {
+            renderDesktopIcons();
+            renderStartMenuGrid();
+            renderTaskbarApps();
+
+            setTimeout(() => {
+                showToast('OneDrive', '1件の未知のファイルを同期しました。', '☁️');
+            }, 1300);
+            setTimeout(() => {
+                showToast('Windows セキュリティ', 'カメラが別のアプリによって使用されています。', '🛡️', true);
+            }, 3400);
+        }
+
+        function renderDesktopIcons() {
+            const c = document.getElementById('desktop-icons');
+            c.innerHTML = '';
+            DESKTOP_LIST.forEach(app => {
+                const d = document.createElement('div');
+                d.className = 'win11-icon';
+                d.dataset.app = app.id;
+                d.innerHTML = `
+                    <div class="icon-svg">${app.id === 'recycle' && state.stage >= 3 ? ICONS.recycleFull : app.icon}</div>
+                    <div class="win11-icon-label">${app.name}</div>
+                `;
+                d.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    document.querySelectorAll('.win11-icon').forEach(el => el.classList.remove('selected'));
+                    d.classList.add('selected');
+                });
+                d.addEventListener('dblclick', () => openApp(app.id === 'explorer_home' ? 'explorer' : app.id));
+                let last = 0;
+                d.addEventListener('touchend', (e) => {
+                    const n = Date.now();
+                    if (n - last < 360 && n - last > 0) {
+                        e.preventDefault();
+                        openApp(app.id === 'explorer_home' ? 'explorer' : app.id);
+                    }
+                    last = n;
+                });
+                c.appendChild(d);
+            });
+        }
+
+        function renderStartMenuGrid() {
+            const g = document.getElementById('start-pinned-grid');
+            g.innerHTML = PINNED_APPS.map(a => `
+                <button onclick="openApp('${a.id}')" class="p-2 rounded hover:bg-white/10 flex flex-col items-center gap-1.5 transition">
+                    <div class="scale-75 -my-1">${a.icon}</div>
+                    <span class="text-[11px] text-gray-200 truncate w-full">${a.name}</span>
+                </button>
+            `).join('');
+        }
+
+        function renderTaskbarApps() {
+            const bar = document.getElementById('taskbar-apps');
+            bar.innerHTML = '';
+            const ids = new Set(['explorer', 'edge', 'notepad', 'terminal', 'settings']);
+            Object.keys(state.windows).forEach(k => ids.add(k.split('_')[0]));
+            ids.forEach(id => {
+                const icon = ICONS[id] || ICONS.notepad;
+                const open = Object.keys(state.windows).some(w => w.startsWith(id));
+                const active = state.activeWinId && state.activeWinId.startsWith(id);
+                const btn = document.createElement('button');
+                btn.className = `tb-btn ${open ? 'open' : ''} ${active ? 'active' : ''}`;
+                btn.innerHTML = `<div class="scale-[0.58]">${icon}</div>`;
+                btn.onclick = () => {
+                    const ex = Object.keys(state.windows).find(w => w.startsWith(id));
+                    if (ex) focusWindow(ex);
+                    else openApp(id);
+                };
+                bar.appendChild(btn);
+            });
+        }
+
+        /**
+         * ==========================================
+         * 5. 侵食度（Corruption） & 段階的ホラー演出
+         * ==========================================
+         */
+        function addCorruption(key, amount = 18) {
+            if (state.clues.has(key)) return;
+            state.clues.add(key);
+            state.corruption = Math.min(100, state.corruption + amount);
+
+            if (state.corruption >= 30 && state.stage < 2) {
+                state.stage = 2;
+                document.body.classList.add('stage-2');
+                audio.startDrone(1.2);
+                document.getElementById('wallpaper-entity').style.opacity = '0.32';
+                state.clockGlitched = true;
+                updateClocks();
+                showToast('Microsoft Edge', '検索履歴がバックグラウンドで更新されました。', '🌐', true);
+            }
+            if (state.corruption >= 62 && state.stage < 3) {
+                state.stage = 3;
+                document.body.classList.add('stage-3');
+                audio.startDrone(2.4);
+                audio.playStatic(0.4, 0.09);
+                document.getElementById('wallpaper-entity').style.opacity = '0.68';
+                renderDesktopIcons(); // ごみ箱アイコン変化
+                document.querySelectorAll('.win11-icon').forEach((el, i) => {
+                    if (i % 2 === 0) el.classList.add('icon-jitter');
+                });
+                triggerGhostTyping();
+            }
+            if (state.corruption >= 100 && !state.endingTriggered) {
+                triggerBSOD('bad');
+            }
+        }
+
+        // ステージ3: メモ帳が勝手に開きリアルタイムで文字を打ち込む
+        function triggerGhostTyping() {
+            if (state.ghostTyped) return;
+            state.ghostTyped = true;
+            const win = createWin11Window('notepad_ghost', '無題 - メモ帳', ICONS.notepad, `
+                <div class="flex flex-col h-[260px] bg-[#1e1e1e] text-red-400 font-mono text-sm p-4">
+                    <div id="ghost-text" class="whitespace-pre-wrap leading-relaxed"></div>
+                </div>
+            `, { width: '420px', x: 240, y: 120 });
+
+            const target = win.querySelector('#ghost-text');
+            const msg = "ここにいるよ\n\nうしろをむかないで\n\nSystem_Core をひらいて\n0417";
+            let i = 0;
+            const iv = setInterval(() => {
+                target.textContent += msg[i];
+                audio.playKey();
+                i++;
+                if (i >= msg.length) clearInterval(iv);
+            }, 95);
+        }
+
+        function setupEyeTracking() {
+            const track = (x, y) => {
+                const pl = document.getElementById('pupil-l');
+                const pr = document.getElementById('pupil-r');
+                if (!pl || !pr) return;
+                const dx = ((x / window.innerWidth) - 0.5) * 4.5;
+                const dy = ((y / window.innerHeight) - 0.5) * 2.5;
+                pl.setAttribute('cx', 107 + dx); pl.setAttribute('cy', 100 + dy);
+                pr.setAttribute('cx', 133 + dx); pr.setAttribute('cy', 100 + dy);
+            };
+            window.addEventListener('mousemove', e => track(e.clientX, e.clientY));
+            window.addEventListener('touchmove', e => { if (e.touches[0]) track(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
+        }
+
+        function showToast(title, body, icon = '🔔', creepy = false) {
+            audio.playNotify(creepy);
+            const c = document.getElementById('toast-container');
+            const t = document.createElement('div');
+            t.className = `toast-enter mica-flyout p-3.5 pointer-events-auto border-l-4 ${creepy ? 'border-l-red-500' : 'border-l-[#60cdff]'}`;
+            t.innerHTML = `
+                <div class="flex items-start justify-between gap-2">
+                    <div class="flex items-center gap-2 text-xs font-semibold ${creepy ? 'text-red-300' : 'text-gray-200'}">
+                        <span>${icon}</span><span>${title}</span>
+                    </div>
+                    <button class="text-gray-400 hover:text-white text-xs">✕</button>
+                </div>
+                <p class="text-xs text-gray-300 mt-1.5 leading-relaxed">${body}</p>
+            `;
+            t.querySelector('button').onclick = () => t.remove();
+            c.appendChild(t);
+            setTimeout(() => { if (t.parentNode) t.remove(); }, 6000);
+
+            // 通知センター履歴へ追加
+            const h = document.getElementById('notif-history');            if (h) {
+                h.insertAdjacentHTML('afterbegin', `
+                    <div class="bg-white/5 border border-white/10 rounded p-2 text-[11px]">
+                        <div class="${creepy ? 'text-red-300' : 'text-blue-300'} font-medium">${title}</div>
+                        <div class="text-gray-300 mt-0.5">${body}</div>
+                    </div>
+                `);
+            }
+        }
+
+        /**
+         * ==========================================
+         * 6. ウィンドウ管理
+         * ==========================================
+         */
+        function createWin11Window(id, title, iconSvg, contentHtml, opts = {}) {
+            document.getElementById('start-menu').classList.add('hidden');
+            document.getElementById('quick-settings').classList.add('hidden');
+            document.getElementById('notif-center').classList.add('hidden');
+
+            if (state.windows[id]) { focusWindow(id); return state.windows[id]; }
+
+            const win = document.createElement('div');
+            win.id = 'win_' + id;
+            win.className = 'mica-window absolute flex flex-col overflow-hidden pointer-events-auto';
+            win.style.width = opts.width || '660px';
+            win.style.maxWidth = '96vw';
+            win.style.maxHeight = 'calc(100vh - 64px)';
+            win.style.zIndex = ++state.zIndex;
+
+            const isMob = window.innerWidth < 640;
+            const off = (Object.keys(state.windows).length % 5) * 24;
+            win.style.left = (isMob ? 8 : Math.min(window.innerWidth - 380, (opts.x ?? 90) + off)) + 'px';
+            win.style.top = (isMob ? 10 : Math.min(window.innerHeight - 250, (opts.y ?? 42) + off)) + 'px';
+
+            win.innerHTML = `
+                <div class="h-8 flex items-center justify-between pl-3 border-b border-white/5 bg-white/[0.03]" data-drag="true">
+                    <div class="flex items-center gap-2 text-xs text-gray-200 truncate">
+                        <div class="scale-[0.48] -mx-2">${iconSvg}</div>
+                        <span class="font-medium truncate">${title}</span>
+                    </div>
+                    <div class="flex items-center shrink-0">
+                        <button class="win-ctrl-btn btn-min text-xs">—</button>
+                        <button class="win-ctrl-btn btn-max text-xs">□</button>
+                        <button class="win-ctrl-btn win-ctrl-close btn-close text-xs">✕</button>
+                    </div>
+                </div>
+                <div class="flex-1 overflow-auto">${contentHtml}</div>
+            `;
+            document.getElementById('windows-container').appendChild(win);
+            state.windows[id] = win;
+
+            win.querySelector('.btn-close').onclick = (e) => { e.stopPropagation(); closeWindow(id); };
+            win.querySelector('.btn-min').onclick = (e) => { e.stopPropagation(); win.classList.add('hidden'); state.activeWinId = null; renderTaskbarApps(); };
+
+            let isMax = false, prev = {};
+            win.querySelector('.btn-max').onclick = (e) => {
+                e.stopPropagation();
+                if (!isMax) {
+                    prev = { left: win.style.left, top: win.style.top, width: win.style.width, height: win.style.height };
+                    win.style.left = '0'; win.style.top = '0';
+                    win.style.width = '100vw'; win.style.height = 'calc(100vh - 48px)';
+                    win.style.borderRadius = '0'; isMax = true;
+                } else {
+                    Object.assign(win.style, prev, { borderRadius: '8px' }); isMax = false;
+                }
+            };
+
+            win.addEventListener('mousedown', () => focusWindow(id));
+            const bar = win.querySelector('[data-drag="true"]');
+            let dragging = false, sx, sy, sl, st;
+            bar.addEventListener('mousedown', e => {
+                if (e.target.closest('button') || isMax) return;
+                dragging = true; focusWindow(id);
+                sx = e.clientX; sy = e.clientY; sl = win.offsetLeft; st = win.offsetTop;
+            });
+            window.addEventListener('mousemove', e => {
+                if (!dragging) return;
+                win.style.left = Math.max(-100, Math.min(window.innerWidth - 80, sl + (e.clientX - sx))) + 'px';
+                win.style.top = Math.max(0, Math.min(window.innerHeight - 80, st + (e.clientY - sy))) + 'px';
+            });
+            window.addEventListener('mouseup', () => dragging = false);
+
+            focusWindow(id);
+            return win;
+        }
+
+        function focusWindow(id) {
+            const w = state.windows[id];
+            if (!w) return;
+            w.classList.remove('hidden'); w.style.zIndex = ++state.zIndex;
+            state.activeWinId = id; renderTaskbarApps();
+        }
+        function closeWindow(id) {
+            const w = state.windows[id];
+            if (w) { w.remove(); delete state.windows[id]; if (state.activeWinId === id) state.activeWinId = null; renderTaskbarApps(); }
+        }
+
+        /**
+         * ==========================================
+         * 7. 各アプリケーション
+         * ==========================================
+         */
+        function openApp(id) {
+            if (id === 'explorer') openExplorer('PC');
+            else if (id === 'recycle') openExplorer('ごみ箱');
+            else if (id === 'notepad') openFile('readme');
+            else if (id === 'photos') openFile('pic_door');
+            else if (id === 'edge') openEdgeBrowser();
+            else if (id === 'settings') openSettings();
+            else if (id === 'recorder') openRecorder();
+            else if (id === 'terminal') openTerminal();
+        }
+
+        // エクスプローラー
+        function openExplorer(startTab = 'PC') {
+            const win = createWin11Window('explorer', 'エクスプローラー', ICONS.explorer, `
+                <div class="flex flex-col h-[400px] bg-[#191919] text-gray-200 text-xs">
+                    <div class="p-2 border-b border-white/10 bg-[#202020] flex items-center gap-2">
+                        <button onclick="navExp('PC')" class="px-2 py-1 rounded hover:bg-white/10">↑</button>
+                        <div id="exp-addr" class="flex-1 bg-[#2b2b2b] border border-white/10 rounded px-3 py-1 truncate">PC</div>
+                    </div>
+                    <div class="flex flex-1 overflow-hidden">
+                        <div class="w-40 border-r border-white/10 p-2 space-y-1 bg-[#1c1c1c] shrink-0">
+                            <button onclick="navExp('PC')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/10">💻 PC</button>
+                            <button onclick="navExp('デスクトップ')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/10">🖥️ デスクトップ</button>
+                            <button onclick="navExp('ドキュメント')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/10">📄 ドキュメント</button>
+                            <button onclick="navExp('ピクチャ')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/10">🖼️ ピクチャ</button>
+                            <button onclick="navExp('ごみ箱')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-white/10">🗑️ ごみ箱</button>
+                            <div class="border-t border-white/10 my-1"></div>
+                            <button onclick="navExp('System_Core')" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-red-950/40 text-red-300">
+                                ${state.coreUnlocked ? '📂' : '🔒'} System_Core
+                            </button>
+                        </div>
+                        <div id="exp-body" class="flex-1 p-3 overflow-y-auto"></div>
+                    </div>
+                </div>
+            `, { width: '680px' });
+
+            window.navExp = (sec) => {
+                win.querySelector('#exp-addr').textContent = `PC > C: > ${sec}`;
+                const b = win.querySelector('#exp-body');
+                if (sec === 'PC') {
+                    b.innerHTML = `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div onclick="navExp('デスクトップ')" class="p-3 rounded bg-white/5 hover:bg-white/10 border border-white/10 cursor-pointer">
+                                <div class="font-medium text-gray-100">ローカル ディスク (C:)</div>
+                                <div class="w-full h-2 bg-white/15 rounded-full my-2"><div class="bg-[#0078d4] h-full w-[82%] rounded-full"></div></div>
+                                <div class="text-[11px] text-gray-400">空き領域 84.1 GB / 512 GB</div>
+                            </div>
+                            <div onclick="navExp('System_Core')" class="p-3 rounded bg-red-950/20 hover:bg-red-950/35 border border-red-500/20 cursor-pointer">
+                                <div class="font-medium text-red-200">${state.coreUnlocked ? '📂' : '🔒'} C:\\System_Core</div>
+                                <div class="text-[11px] text-red-300/70 mt-1">${state.coreUnlocked ? '解除済み' : 'PIN保護フォルダ'}</div>
+                            </div>
+                        </div>`;
+                    return;
+                }
+                if (sec === 'System_Core' && !state.coreUnlocked) {
+                    b.innerHTML = `
+                        <div class="h-full flex flex-col items-center justify-center space-y-3 text-center">
+                            <div class="text-4xl">🔐</div>
+                            <div class="font-semibold text-sm">4桁のPINコードを入力</div>
+                            <div class="flex gap-2">
+                                <input id="core-pin" type="password" maxlength="4" placeholder="••••" class="bg-[#2b2b2b] border border-white/20 rounded px-3 py-1.5 w-28 text-center tracking-[0.4em] outline-none">
+                                <button id="core-pin-btn" class="bg-[#0078d4] px-4 py-1.5 rounded text-white font-medium">解除</button>
+                            </div>
+                            <div id="core-err" class="text-red-400 text-xs h-4"></div>
+                        </div>`;
+                    b.querySelector('#core-pin-btn').onclick = () => {
+                        if (b.querySelector('#core-pin').value === SECRET_PIN) {
+                            state.coreUnlocked = true;
+                            addCorruption('unlock_core', 30);
+                            showToast('Windows セキュリティ', 'System_Core のロックを解除しました。', '🔓', true);
+                            navExp('System_Core');
+                        } else {
+                            audio.playError();
+                            b.querySelector('#core-err').textContent = 'PIN が正しくありません。';
+                        }
+                    };
+                    return;
+                }
+                const list = Object.entries(FILES).filter(([_, f]) => f.folder === sec);
+                b.innerHTML = `
+                    <table class="w-full text-left">
+                        <thead><tr class="text-[11px] text-gray-400 border-b border-white/10"><th class="pb-2">名前</th><th class="pb-2 hidden sm:table-cell">更新日時</th><th class="pb-2 text-right">サイズ</th></tr></thead>
+                        <tbody class="divide-y divide-white/5">
+                            ${list.map(([k, f]) => `
+                                <tr onclick="openFile('${k}')" class="hover:bg-white/10 cursor-pointer">
+                                    <td class="py-2 flex items-center gap-2">${f.type === 'jpg' ? '🖼️' : '📄'} ${f.name}</td>
+                                    <td class="py-2 text-gray-400 hidden sm:table-cell">${f.date}</td>
+                                    <td class="py-2 text-gray-400 text-right">${f.size}</td>
+                                </tr>`).join('')}
+                        </tbody>
+                    </table>`;
+            };
+            navExp(startTab);
+        }
+
+        // メモ帳 / フォト
+        function openFile(key) {
+            const f = FILES[key];
+            if (!f) return;
+            addCorruption('file_' + key, 18);
+
+            if (f.type === 'txt') {
+                createWin11Window('notepad_' + key, `${f.name} - メモ帳`, ICONS.notepad, `
+                    <div class="flex flex-col h-[340px] bg-[#202020] text-gray-100">
+                        <div class="px-3 py-1.5 border-b border-white/10 text-[11px] text-gray-400 flex gap-4 bg-[#272727]">
+                            <span>ファイル</span><span>編集</span><span>表示</span>
+                        </div>
+                        <div class="flex-1 p-4 overflow-y-auto text-xs sm:text-sm leading-relaxed whitespace-pre-wrap selectable">${f.content}</div>
+                        <div class="px-3 py-1 border-t border-white/10 text-[11px] text-gray-400 flex justify-between bg-[#1c1c1c]">
+                            <span>行 1, 列 1</span><span>UTF-8 | Windows (CRLF)</span>
+                        </div>
+                    </div>
+                `, { width: '520px' });
+            } else {
+                createWin11Window('photos_' + key, `${f.name} - フォト`, ICONS.photos, `
+                    <div class="p-4 bg-[#141414] space-y-3 text-xs">
+                        <svg viewBox="0 0 400 220" class="w-full h-56 bg-[#07090d] rounded border border-white/10">
+                            <rect x="150" y="20" width="90" height="180" fill="#0d1117" stroke="#1f2937" stroke-width="2"/>
+                            <rect x="218" y="22" width="20" height="176" fill="#020305"/>
+                            <ellipse cx="226" cy="74" rx="7" ry="10" fill="#000"/>
+                            <circle cx="223" cy="72" r="1.4" fill="#ef4444"/><circle cx="229" cy="72" r="1.4" fill="#ef4444"/>
+                            <text x="12" y="20" fill="#ef4444" font-size="10" font-family="monospace">WEBCAM // 02:14:03</text>
+                        </svg>
+                        <div class="p-2.5 bg-white/5 border border-white/10 rounded text-gray-300">${f.caption}</div>
+                    </div>
+                `, { width: '480px' });
+            }
+        }
+
+        // Edge ブラウザ（検索履歴・ローカル監視カメラ）
+        function openEdgeBrowser() {
+            addCorruption('open_edge', 18);
+            const win = createWin11Window('edge', 'Microsoft Edge', ICONS.edge, `
+                <div class="flex flex-col h-[390px] bg-[#1b1b1d] text-gray-200 text-xs">
+                    <div class="px-2 pt-2 flex gap-1 bg-[#111]">
+                        <button onclick="switchEdge('history')" class="px-3 py-1.5 rounded-t bg-[#222] text-gray-100">検索履歴</button>
+                        <button onclick="switchEdge('cam')" class="px-3 py-1.5 rounded-t bg-[#18181a] hover:bg-[#222] text-red-300">● ローカルカメラ</button>
+                    </div>
+                    <div id="edge-body" class="flex-1 p-4 overflow-y-auto bg-[#222]"></div>
+                </div>
+            `, { width: '600px' });
+
+            window.switchEdge = (tab) => {
+                const b = win.querySelector('#edge-body');
+                if (tab === 'history') {
+                    b.innerHTML = `
+                        <div class="space-y-2.5">
+                            <div class="font-semibold text-sm text-gray-100 mb-3">最近の検索履歴（あなたは検索していません）</div>
+                            <div class="p-2.5 rounded bg-white/5 border border-white/10">03:12 - <span class="text-red-300">うしろにいるのはだれ</span></div>
+                            <div class="p-2.5 rounded bg-white/5 border border-white/10">02:49 - <span class="text-red-300">System_Core 0417 解除方法</span></div>
+                            <div class="p-2.5 rounded bg-white/5 border border-white/10">02:14 - <span class="text-gray-300">Windows 11 カメラ 勝手に点灯</span></div>
+                        </div>`;
+                } else {
+                    addCorruption('view_cam', 22);
+                    b.innerHTML = `
+                        <div class="space-y-3 text-center">
+                            <div class="text-red-400 font-mono text-xs animate-pulse">● LIVE STREAM : http://localhost:4404/mirror_eye</div>
+                            <svg viewBox="0 0 380 200" class="w-full h-52 bg-black rounded border border-red-900/50">
+                                <rect width="380" height="200" fill="#050505"/>
+                                <path d="M120,200 C120,130 155,105 190,105 C225,105 260,130 260,200 Z" fill="#0f0f12"/>
+                                <ellipse cx="190" cy="75" rx="28" ry="36" fill="#141418"/>
+                                <circle cx="180" cy="72" r="2.5" fill="#ef4444"/><circle cx="200" cy="72" r="2.5" fill="#ef4444"/>
+                                <text x="14" y="20" fill="#ef4444" font-size="10" font-family="monospace">REC • BACKDOOR_ACTIVE</text>
+                            </svg>
+                            <div class="text-gray-400">カメラのLEDは物理的に無効化されています。</div>
+                        </div>`;
+                }
+            };
+            switchEdge('history');
+        }
+
+        // 設定アプリ
+        function openSettings() {
+            addCorruption('open_settings', 15);
+            createWin11Window('settings', '設定', ICONS.settings, `
+                <div class="flex h-[360px] bg-[#1c1c1e] text-gray-200 text-xs">
+                    <div class="w-40 border-r border-white/10 p-3 space-y-2 bg-[#18181a]">
+                        <div class="px-2 py-1.5 rounded bg-white/10 font-medium">プライバシーとセキュリティ</div>
+                        <div class="px-2 py-1.5 text-gray-400">システム</div>
+                        <div class="px-2 py-1.5 text-gray-400">個人用設定</div>
+                    </div>
+                    <div class="flex-1 p-4 space-y-3">
+                        <div class="text-base font-semibold">カメラとマイクのアクセス許可</div>
+                        <div class="p-3 rounded bg-red-950/35 border border-red-500/30 space-y-1">
+                            <div class="text-red-300 font-semibold">● バックグラウンドで使用中</div>
+                            <div class="text-gray-300">プロセス: <span class="font-mono">C:\\System_Core\\mirror_eye.exe</span></div>
+                            <div class="text-gray-400">無効化ボタンは管理者権限によりロックされています。</div>
+                        </div>
+                    </div>
+                </div>
+            `, { width: '560px' });
+        }
+
+        // 音声メモ
+        function openRecorder() {
+            const win = createWin11Window('recorder', 'サウンド レコーダー', ICONS.recorder, `
+                <div class="p-4 bg-[#1c1c1e] text-gray-200 space-y-4 text-xs">
+                    <div class="p-3 rounded bg-[#121214] border border-white/10 space-y-2">
+                        <div id="rec-sub" class="text-amber-300 text-center min-h-[20px]">音声ログを再生して確認できます</div>
+                        <div id="rec-wave" class="h-12 flex items-center justify-center gap-1">
+                            ${Array(24).fill('<div class="w-1 bg-[#60cdff] rounded-full" style="height:6px;"></div>').join('')}
+                        </div>
+                    </div>
+                    <button id="play-log-1" class="w-full p-2.5 rounded bg-[#0078d4] hover:bg-[#1084d8] text-white font-medium">▶ 録音_20261217.m4a を再生</button>
+                </div>
+            `, { width: '400px' });
+
+            win.querySelector('#play-log-1').onclick = () => {
+                addCorruption('voice_log', 20);
+                audio.playStatic(3.2, 0.08);
+                win.querySelector('#rec-sub').textContent = '「…System_Core の PIN は… 0、4、1、7 … 急いで…」';
+                const bars = win.querySelectorAll('#rec-wave div');
+                let ticks = 0;
+                const iv = setInterval(() => {
+                    bars.forEach(b => b.style.height = (Math.random() * 38 + 6) + 'px');
+                    if (++ticks > 30) { clearInterval(iv); bars.forEach(b => b.style.height = '6px'); }
+                }, 100);
+            };
+        }
+
+        // ターミナル
+        function openTerminal() {
+            const win = createWin11Window('terminal', 'Windows ターミナル', ICONS.terminal, `
+                <div class="bg-[#0c0c0c] text-gray-200 font-term text-xs h-[340px] flex flex-col p-3">
+                    <div id="term-hist" class="flex-1 overflow-y-auto space-y-1 selectable">
+                        <div class="text-gray-400">Windows PowerShell (C) Microsoft Corporation</div>
+                        <div class="text-blue-400">'help' でコマンド一覧を表示します。</div>
+                    </div>
+                    <div class="flex items-center gap-1.5 pt-2 border-t border-white/10">
+                        <span class="text-green-400">PS C:\\Users\\User&gt;</span>
+                        <input id="term-in" type="text" autocomplete="off" class="flex-1 bg-transparent text-white outline-none font-term">
+                    </div>
+                </div>
+            `, { width: '560px' });
+
+            const h = win.querySelector('#term-hist');
+            const inp = win.querySelector('#term-in');
+            inp.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                const raw = inp.value.trim(); inp.value = '';
+                if (!raw) return;
+                const c = raw.toLowerCase();
+                h.innerHTML += `<div><span class="text-green-400">PS C:\\Users\\User&gt;</span> ${raw}</div>`;
+
+                if (c === 'help') {
+                    h.innerHTML += `<div class="text-gray-300">  dir / ls          ファイル一覧<br>  whoami            現在のユーザー権限<br>  unlock 0417       System_Core を解除<br>  purge             異常プロセスを完全排除<br>  cls               画面クリア</div>`;
+                } else if (c === 'dir' || c === 'ls') {
+                    h.innerHTML += `<div>読んでください.txt  監視ログ_2026.txt  System_Core/</div>`;
+                } else if (c === 'whoami') {
+                    h.innerHTML += `<div class="text-red-400">nt authority\\watcher</div>`;
+                } else if (c === 'cls') {
+                    h.innerHTML = '';
+                } else if (c === 'unlock 0417') {
+                    state.coreUnlocked = true;
+                    addCorruption('term_unlock', 25);
+                    h.innerHTML += `<div class="text-green-400">System_Core のロックを解除しました。</div>`;
+                } else if (c.includes('purge')) {
+                    triggerBSOD('good');
+                } else {
+                    h.innerHTML += `<div class="text-red-400">'${raw}' は認識されません。</div>`;
+                }
+                h.scrollTop = h.scrollHeight;
+            });
+            setTimeout(() => inp.focus(), 60);
+        }
+
+        function attemptShutdown() {
+            audio.playError();
+            showToast('システム', 'mirror_eye.exe がシャットダウンをブロックしています。', '⛔', true);
+        }
+
+        /**
+         * ==========================================
+         * 8. BSOD & エンディング分岐
+         * ==========================================
+         */
+        function triggerBSOD(type) {
+            if (state.endingTriggered) return;
+            state.endingTriggered = true;
+            audio.playStatic(0.9, 0.2);
+
+            document.getElementById('desktop-env').classList.add('screen-glitch');
+            setTimeout(() => {
+                document.getElementById('desktop-env').classList.remove('screen-glitch');
+                const bsod = document.getElementById('bsod-screen');
+                const pct = document.getElementById('bsod-percent');
+                bsod.classList.remove('hidden');
+
+                let p = 0;
+                const iv = setInterval(() => {
+                    p += 25;
+                    pct.textContent = `${Math.min(100, p)}% 完了`;
+                    if (p >= 100) {
+                        clearInterval(iv);
+                        setTimeout(() => showEnding(type), 900);
+                    }
+                }, 380);
+            }, 420);
+        }
+
+        function showEnding(type) {
+            document.getElementById('bsod-screen').classList.add('hidden');
+            const overlay = document.getElementById('ending-overlay');
+            const box = document.getElementById('ending-box');
+            overlay.classList.remove('hidden');
+
+            if (type === 'good') {
+                if (audio.droneGain && audio.ctx) audio.droneGain.gain.setTargetAtTime(0, audio.ctx.currentTime, 0.2);
+                box.innerHTML = `
+                    <div class="space-y-5">
+                        <div class="text-sm font-semibold text-blue-400">ENDING A : 浄化完了（生還）</div>
+                        <p class="text-xs sm:text-sm text-gray-300 leading-relaxed">
+                            異常プロセス <span class="font-mono text-white">mirror_eye.exe</span> の強制終了とドライブの完全消去に成功した。<br>
+                            不気味な低周波音が消え、画面は静かに暗転した――あなたは助かった。
+                        </p>
+                        <button onclick="location.reload()" class="px-6 py-2.5 rounded bg-[#0078d4] hover:bg-[#1084d8] text-xs font-medium text-white">システムを再起動する</button>
+                    </div>`;
+            } else {
+                audio.playError();
+                box.innerHTML = `
+                    <div class="space-y-5">
+                        <div class="text-sm font-semibold text-red-500">ENDING B : 同期完了</div>
+                        <p class="text-xs sm:text-sm text-red-200 leading-relaxed">
+                            侵食度が100%に達し、あなたのセッションは <span class="font-mono">System_Core</span> に完全に同期された。<br>
+                            次に誰かがこのPCを開いたとき、画面の奥から見つめるのはあなただ。
+                        </p>
+                        <button onclick="location.reload()" class="px-6 py-2.5 rounded bg-red-900/70 hover:bg-red-800 border border-red-500/40 text-xs font-medium text-white">システムを再起動する</button>
+                    </div>`;
+            }
+        }
+    </script>
+</body>
+</html>
