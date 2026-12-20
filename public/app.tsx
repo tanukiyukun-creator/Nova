@@ -504,6 +504,30 @@ function App() {
   const isSuperAdmin = effectiveRoles.includes('SUPER_ADMIN');
   const isClassAdmin = effectiveRoles.includes('CLASS_ADMIN') || isSuperAdmin;
 
+  // 旧セッションでも、既存の認証情報がサーバーに存在すればAPIセッションを自動復旧する。
+  useEffect(() => {
+    if (!isAuthenticated || getApiToken() || !currentUser?.password) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiRequest('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            schoolName: currentUser.school,
+            grade: currentUser.grade,
+            className: currentUser.className,
+            attendanceNo: String(currentUser.attendanceNumber || ''),
+            lastName: currentUser.lastName,
+            firstName: currentUser.firstName,
+            password: currentUser.password,
+          }),
+        });
+        if (!cancelled && data?.token) setApiToken(data.token);
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, [isAuthenticated, currentUser.id]);
+
   // クラウド認証＆全員共有ステート管理
   const [cloudUser, setCloudUser] = useState(null);
   const isRemoteSyncRef = React.useRef(false);
