@@ -985,6 +985,7 @@ function App() {
 
   // --- 設定・管理画面 ---
   const [showAdminPanelModal, setShowAdminPanelModal] = useState(false);
+  const [adminUsersLoading, setAdminUsersLoading] = useState(false);
   const [banTargetMember, setBanTargetMember] = useState(null);
   const [banReasonInput, setBanReasonInput] = useState('');
   const [notifSettings, setNotifSettings] = useState(
@@ -1768,44 +1769,113 @@ function App() {
       .length;
   }, [classMembers]);
 
-  const handleToggleMemberRole = (memberId, roleToToggle) => {
-    setClassmates((prev) =>
-      prev.map((m) => {
-        if (m.id !== memberId) return m;
-        const hasRole = m.roles.includes(roleToToggle);
-        const nextRoles = hasRole
-          ? m.roles.filter((r) => r !== roleToToggle)
-          : [...m.roles, roleToToggle];
-        return { ...m, roles: nextRoles };
-      })
-    );
-    if (memberId === currentUser.id) {
-      setCurrentUser((prev) => {
-        const hasRole = prev.roles.includes(roleToToggle);
-        const nextRoles = hasRole
-          ? prev.roles.filter((r) => r !== roleToToggle)
-          : [...prev.roles, roleToToggle];
-        return { ...prev, roles: nextRoles };
-      });
+  // 管理者コントロールパネルは、端末ローカルの classmates ではなく、
+  // 実サーバーのユーザー一覧を正として表示する。
+  useEffect(() => {
+    if (!showAdminPanelModal || !isSuperAdmin || !getApiToken()) return undefined;
+    let cancelled = false;
+    const loadAdminUsers = async () => {
+      setAdminUsersLoading(true);
+      try {
+        const data = await apiRequest('/api/school/users');
+        if (cancelled || !Array.isArray(data)) return;
+        const mapped = data.map((u) => ({
+          id: u.id,
+          school: u.schoolName || u.school || '',
+          grade: u.grade ? String(u.grade).replace(/年$/, '') + '年' : '',
+          className: u.className || '',
+          number: Number(u.attendanceNo || u.attendanceNumber || 0),
+          name: u.displayName || [u.lastName, u.firstName].filter(Boolean).join(' '),
+          password: '',
+          roles: Array.from(new Set([u.role, ...(u.adminRoles || [])].filter((r) => r && r !== 'STUDENT'))),
+          status: u.banned ? 'banned' : 'active',
+          banReason: u.banReason || '',
+        }));
+        setClassmates(mapped);
+      } catch (error) {
+        showToast('サーバーのアカウント一覧を取得できませんでした', 'error');
+      } finally {
+        if (!cancelled) setAdminUsersLoading(false);
+      }
+    };
+    loadAdminUsers();
+    return () => { cancelled = true; };
+  }, [showAdminPanelModal, isSuperAdmin, currentUser.id]);
+
+  const handleToggleMemberRole = async (memberId, roleToToggle) => {
+    const member = classmates.find((m) => m.id === memberId);
+    if (!member) return;
+    const hasRole = member.roles.includes(roleToToggle);
+    const nextRoles = hasRole
+      ? member.roles.filter((r) => r !== roleToToggle)
+      : [...member.roles, roleToToggle];
+
+    if (isSuperAdmin && getApiToken()) {
+      try {
+        const result = await apiRequest('/api/super/users/' + encodeURIComponent(memberId) + '/roles', {
+          method: 'POST',
+          body: JSON.stringify({ roles: nextRoles }),
+        });
+        const updated = result?.user;
+        if (updated) {
+          const mapped = {
+            ...member,
+            school: updated.schoolName || member.school,
+            grade: updated.grade ? String(updated.grade).replace(/年$/, '') + '年' : member.grade,
+            className: updated.className || member.className,
+            number: Number(updated.attendanceNo || member.number || 0),
+            name: updated.displayName || [updated.lastName, updated.firstName].filter(Boolean).join(' '),
+            roles: Array.from(new Set([updated.role, ...(updated.adminRoles || [])].filter((r) => r && r !== 'STUDENT'))),
+            status: updated.banned ? 'banned' : 'active',
+          };
+          setClassmates((prev) => prev.map((m) => m.id === memberId ? mapped : m));
+          if (memberId === currentUser.id) setCurrentUser((prev) => ({ ...prev, roles: mapped.roles }));
+          showToast('権限を更新しました');
+          return;
+        }
+      } catch (error) {
+        showToast(error?.message || '権限の更新に失敗しました', 'error');
+        return;
+      }
     }
+
+    setClassmates((prev) => prev.map((m) => m.id === memberId ? { ...m, roles: nextRoles } : m));
+    if (memberId === currentUser.id) setCurrentUser((prev) => ({ ...prev, roles: nextRoles }));
     showToast('権限を更新しました');
   };
 
-  const handleExecuteBan = (e) => {
+  const handleExecuteBan = async (e) => {
     e.preventDefault();
     if (!banTargetMember) return;
     if (banTargetMember.roles.includes('SUPER_ADMIN')) {
       showToast('SUPER_ADMIN自身をBANすることはできません', 'error');
       return;
     }
-    setClassmates((prev) =>
-      prev.map((m) =>
-        m.id === banTargetMember.id
-          ? { ...m, status: 'banned', banReason: banReasonInput.trim() || '規約違反', roles: [] }
-          : m
-      )
-    );
-    showToast(`${banTargetMember.name}さんを即時BAN・セッション切断しました`);
+    const reason = banReasonInput.trim() || '規約違反';
+    if (isSuperAdmin && getApiToken()) {
+      try {
+        const result = await apiRequest('/api/super/users/' + encodeURIComponent(banTargetMember.id) + '/ban', {
+          method: 'POST',
+          body: JSON.stringify({ reason }),
+        });
+        const updated = result?.user;
+        setClassmates((prev) => prev.map((m) => m.id === banTargetMember.id ? {
+          ...m,
+          status: 'banned',
+          banReason: updated?.banReason || reason,
+          roles: [],
+        } : m));
+        showToast(`${banTargetMember.name}さんを即時BAN・セッション切断しました`);
+      } catch (error) {
+        showToast(error?.message || 'BANに失敗しました', 'error');
+        return;
+      }
+    } else {
+      setClassmates((prev) => prev.map((m) => m.id === banTargetMember.id ? {
+        ...m, status: 'banned', banReason: reason, roles: [],
+      } : m));
+      showToast(`${banTargetMember.name}さんを即時BAN・セッション切断しました`);
+    }
     setBanTargetMember(null);
     setBanReasonInput('');
   };
@@ -4392,6 +4462,10 @@ function App() {
               </button>
             </div>
 
+            <div className="flex items-center justify-between text-xs text-slate-400">
+              <span>サーバー登録アカウント: {classmates.length}名</span>
+              {adminUsersLoading && <span className="flex items-center gap-1.5"><RefreshCw className="w-3 h-3 animate-spin" />読み込み中…</span>}
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
