@@ -814,15 +814,36 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
-    const token = getApiToken();
-    if (!token) {
+    const q = friendSearchQuery.trim();
+    if (!q) {
       setFriendSearchResults([]);
       return undefined;
     }
-    const q = friendSearchQuery.trim();
-    const timer = setTimeout(async () => {
+
+    const searchUsers = async () => {
       try {
-        const data = await apiRequest(`/api/users/search?q=${encodeURIComponent(q)}`);
+        let data;
+        try {
+          data = await apiRequest(`/api/users/search?q=${encodeURIComponent(q)}`);
+        } catch (firstError) {
+          // 古いログイン状態でAPIトークンが失効している場合は、
+          // 現在のアカウントで再ログインしてから検索を再試行する。
+          if (!currentUser?.password) throw firstError;
+          const login = await apiRequest('/api/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              schoolName: currentUser.school,
+              grade: currentUser.grade,
+              className: currentUser.className,
+              attendanceNo: String(currentUser.attendanceNumber || ''),
+              lastName: currentUser.lastName,
+              firstName: currentUser.firstName,
+              password: currentUser.password,
+            }),
+          });
+          if (login?.token) setApiToken(login.token);
+          data = await apiRequest(`/api/users/search?q=${encodeURIComponent(q)}`);
+        }
         if (!cancelled) {
           setFriendSearchResults((Array.isArray(data) ? data : []).map((u) => ({
             ...u,
@@ -833,7 +854,9 @@ function App() {
       } catch {
         if (!cancelled) setFriendSearchResults([]);
       }
-    }, 180);
+    };
+
+    const timer = setTimeout(searchUsers, 180);
     return () => { cancelled = true; clearTimeout(timer); };
   }, [friendSearchQuery, currentUser.id]);
   const chatEndRef = React.useRef(null);
