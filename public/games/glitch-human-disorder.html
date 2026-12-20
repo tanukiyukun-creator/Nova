@@ -1,0 +1,3424 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GLITCH — HUMAN DISORDER</title>
+  <!-- Load Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <style>
+    /* Base reset & retro monospace styling */
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #040503;
+      color: #c9c5b2;
+      font-family: "Courier New", "MS Gothic", "Hiragino Kaku Gothic ProN", monospace;
+    }
+
+    /* Crunchy low-resolution pixelated WebGL canvas */
+    #game-canvas {
+      display: block;
+      width: 100vw;
+      height: 100vh;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 1;
+      filter: brightness(100%) contrast(108%);
+    }
+
+    /* CRT Scanlines overlay */
+    #crt-scanlines {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 5;
+      background: repeating-linear-gradient(
+        to bottom,
+        rgba(0, 0, 0, 0) 0px,
+        rgba(0, 0, 0, 0) 2px,
+        rgba(0, 0, 0, 0.34) 3px,
+        rgba(0, 0, 0, 0.34) 4px
+      );
+      opacity: 0.78;
+    }
+
+    /* Strong dark radial vignette + faint olive/brown VHS tint */
+    #vignette {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 6;
+      background:
+        radial-gradient(circle at center, rgba(16, 20, 12, 0.0) 32%, rgba(4, 5, 3, 0.92) 100%),
+        linear-gradient(rgba(48, 54, 32, 0.1), rgba(22, 16, 9, 0.16));
+    }
+
+    /* Subtle VHS grain / noise flicker + tracking band */
+    #vhs-noise {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 7;
+      display: none;
+      opacity: 0.08;
+      background-image:
+        repeating-radial-gradient(circle at 17% 32%, #fff 0, #000 1px, transparent 2px);
+      background-size: 5px 5px;
+      animation: noiseShift 0.16s steps(2) infinite;
+    }
+
+    #vhs-tracking {
+      position: fixed;
+      left: 0;
+      width: 100vw;
+      height: 14px;
+      background: linear-gradient(
+        to bottom,
+        rgba(220, 224, 195, 0),
+        rgba(220, 224, 195, 0.07),
+        rgba(10, 12, 8, 0.25),
+        rgba(220, 224, 195, 0)
+      );
+      z-index: 8;
+      pointer-events: none;
+      display: none;
+      opacity: 0.45;
+      animation: trackingRoll 6.5s linear infinite;
+    }
+
+    @keyframes noiseShift {
+      0% { transform: translate(0, 0); }
+      25% { transform: translate(-2px, 1px); }
+      50% { transform: translate(1px, -2px); }
+      75% { transform: translate(2px, 2px); }
+      100% { transform: translate(-1px, -1px); }
+    }
+
+    @keyframes trackingRoll {
+      0% { top: -10%; }
+      100% { top: 110%; }
+    }
+
+    /* Fade transition curtain */
+    #fade-overlay {
+      position: fixed;
+      inset: 0;
+      background: #020302;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 1.8s linear;
+    }
+
+    /* Eyelid bars for wake-up blink */
+    .eyelid {
+      position: fixed;
+      left: 0;
+      width: 100vw;
+      height: 0vh;
+      background: #020302;
+      z-index: 40;
+      pointer-events: none;
+    }
+    #eyelid-top { top: 0; }
+    #eyelid-bottom { bottom: 0; }
+
+    /* Minimalist Title Screen UI floating subtly over dark apartment */
+    #title-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 8vh 7vw;
+      pointer-events: none;
+    }
+
+    .title-block {
+      pointer-events: none;
+    }
+
+    .title-main {
+      font-size: clamp(2.1rem, 6.2vw, 4.4rem);
+      letter-spacing: 0.35em;
+      font-weight: 700;
+      color: #d6d2be;
+      text-shadow: 0 0 14px rgba(170, 180, 130, 0.25), 2px 2px 0 #14170f;
+      margin: 0;
+      line-height: 1.05;
+    }
+
+    .title-sub {
+      font-size: clamp(0.75rem, 1.8vw, 1.15rem);
+      letter-spacing: 0.42em;
+      color: #8f9079;
+      margin-top: 0.65rem;
+      text-shadow: 1px 1px 0 #090b07;
+    }
+
+    .menu-list {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.9rem;
+      pointer-events: auto;
+      margin-bottom: 2vh;
+    }
+
+    .menu-btn {
+      background: transparent;
+      border: none;
+      color: #b7b59e;
+      font-family: inherit;
+      font-size: clamp(0.95rem, 2.2vw, 1.35rem);
+      letter-spacing: 0.28em;
+      padding: 0.35rem 0.6rem 0.35rem 0;
+      cursor: pointer;
+      text-align: left;
+      text-shadow: 1px 1px 0 #000;
+      transition: color 0.1s linear;
+    }
+
+    .menu-btn::before {
+      content: "  ";
+      color: #a9a47e;
+    }
+
+    .menu-btn:hover,
+    .menu-btn:active {
+      color: #ece8cf;
+    }
+
+    .menu-btn:hover::before,
+    .menu-btn:active::before {
+      content: "> ";
+    }
+
+    /* Notice / Options Retro Box */
+    #retro-modal {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 60;
+      width: min(90vw, 420px);
+      background: rgba(11, 13, 9, 0.96);
+      border: 1px solid #4d503e;
+      padding: 1.25rem 1.4rem;
+      color: #c8c5b4;
+      display: none;
+      box-shadow: 0 0 34px rgba(0, 0, 0, 0.94);
+    }
+
+    .modal-title {
+      font-size: 0.95rem;
+      letter-spacing: 0.25em;
+      border-bottom: 1px solid #393c2e;
+      padding-bottom: 0.5rem;
+      margin-bottom: 1rem;
+    }
+
+    .opt-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.85rem;
+      font-size: 0.85rem;
+      gap: 0.75rem;
+    }
+
+    .opt-slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .opt-range {
+      width: 115px;
+      accent-color: #a8a47e;
+      cursor: pointer;
+    }
+
+    .opt-val {
+      min-width: 3.1rem;
+      text-align: right;
+      font-size: 0.78rem;
+      color: #d6d3be;
+    }
+
+    .opt-btn {
+      background: #1c1f16;
+      border: 1px solid #4a4d3c;
+      color: #d6d3be;
+      font-family: inherit;
+      padding: 0.28rem 0.65rem;
+      cursor: pointer;
+    }
+
+    /* In-game HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 15;
+      pointer-events: none;
+      display: none;
+    }
+
+    /* Minimal crosshair dot */
+    #crosshair {
+      position: fixed;
+      top: 50%;
+      left: 50%;
+      width: 5px;
+      height: 5px;
+      margin-left: -2.5px;
+      margin-top: -2.5px;
+      background: rgba(215, 212, 190, 0.48);
+      border: 1px solid rgba(10, 12, 8, 0.85);
+      transition: transform 0.08s linear, background-color 0.08s linear;
+    }
+
+    #crosshair.active {
+      transform: scale(1.9);
+      background: rgba(242, 236, 185, 0.95);
+    }
+
+    /* Interact hint near crosshair */
+    #interact-hint {
+      position: fixed;
+      top: calc(50% + 18px);
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 0.82rem;
+      letter-spacing: 0.14em;
+      color: #e4dfc3;
+      text-shadow: 1px 1px 0 #000;
+      white-space: nowrap;
+      display: none;
+    }
+
+    /* Bottom retro subtitle */
+    #subtitle-box {
+      position: fixed;
+      bottom: 8vh;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(88vw, 660px);
+      text-align: center;
+      font-size: clamp(0.92rem, 2.2vw, 1.18rem);
+      line-height: 1.65;
+      letter-spacing: 0.08em;
+      color: #dedac2;
+      text-shadow: 2px 2px 0 #040503, -1px -1px 0 #040503;
+      background: linear-gradient(to right, transparent, rgba(8, 10, 7, 0.72) 18%, rgba(8, 10, 7, 0.72) 82%, transparent);
+      padding: 0.6rem 1.25rem;
+      display: none;
+    }
+
+    /* Top-right tiny controls indicator */
+    #pc-hint {
+      position: fixed;
+      top: 14px;
+      right: 16px;
+      font-size: 0.72rem;
+      color: rgba(185, 182, 160, 0.6);
+      letter-spacing: 0.08em;
+      text-shadow: 1px 1px 0 #000;
+      text-align: right;
+    }
+
+    /* Touch Controls (iPad / mobile friendly) */
+    #touch-controls {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      display: none;
+    }
+
+    #joystick-zone {
+      position: fixed;
+      bottom: 6vh;
+      left: 5vw;
+      width: 120px;
+      height: 120px;
+      border-radius: 50%;
+      border: 1px solid rgba(180, 178, 150, 0.35);
+      background: rgba(14, 16, 11, 0.35);
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #joystick-knob {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 46px;
+      height: 46px;
+      margin-left: -23px;
+      margin-top: -23px;
+      border-radius: 50%;
+      border: 1px solid rgba(210, 205, 175, 0.6);
+      background: rgba(65, 68, 52, 0.5);
+    }
+
+    #look-zone {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: 55vw;
+      height: 100vh;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #touch-e-btn {
+      position: fixed;
+      bottom: 8vh;
+      right: 7vw;
+      width: 68px;
+      height: 68px;
+      border-radius: 6px;
+      border: 1px solid rgba(205, 200, 170, 0.55);
+      background: rgba(20, 23, 15, 0.65);
+      color: #e4dfc3;
+      font-family: inherit;
+      font-size: 1.4rem;
+      letter-spacing: 0.08em;
+      pointer-events: auto;
+      touch-action: none;
+    }
+
+    #touch-e-btn:active {
+      background: rgba(70, 72, 54, 0.85);
+    }
+
+    /* End-of-slice screen */
+    #ending-ui {
+      position: fixed;
+      inset: 0;
+      z-index: 55;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 2rem;
+      color: #dcd8c0;
+    }
+
+    .ending-line {
+      font-size: clamp(1.05rem, 2.8vw, 1.45rem);
+      letter-spacing: 0.16em;
+      margin-bottom: 1.8rem;
+      text-shadow: 0 0 12px rgba(200, 195, 160, 0.25);
+    }
+
+    .ending-sub {
+      font-size: 0.78rem;
+      letter-spacing: 0.3em;
+      color: #7d7f6a;
+      margin-bottom: 2.2rem;
+    }
+
+    /* Close-up inspection overlay (darkened vignette + caption + close button) */
+    #inspect-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 32;
+      display: none;
+      flex-direction: column;
+      justify-content: flex-end;
+      align-items: center;
+      padding: 6vh 6vw;
+      background: radial-gradient(circle at center, rgba(0, 0, 0, 0.12) 28%, rgba(2, 3, 2, 0.88) 100%);
+      pointer-events: auto;
+    }
+
+    #inspect-card {
+      width: min(90vw, 560px);
+      background: rgba(10, 12, 9, 0.9);
+      border: 1px solid #4d503e;
+      padding: 1rem 1.25rem;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85);
+      text-align: center;
+    }
+
+    #inspect-title {
+      font-size: 0.8rem;
+      letter-spacing: 0.28em;
+      color: #9e9c84;
+      margin-bottom: 0.45rem;
+    }
+
+    #inspect-text {
+      font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+      line-height: 1.65;
+      color: #ece8cf;
+      margin-bottom: 0.85rem;
+      white-space: pre-line;
+    }
+
+    #inspect-close-btn {
+      background: #1b1e16;
+      border: 1px solid #595c48;
+      color: #e4dfc3;
+      font-family: inherit;
+      font-size: 0.82rem;
+      letter-spacing: 0.16em;
+      padding: 0.4rem 1rem;
+      cursor: pointer;
+    }
+
+    #inspect-close-btn:hover {
+      background: #2b2f23;
+    }
+
+    /* High-Quality Desktop OS Game Overlay */
+    #os-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 48;
+      display: none;
+      background:
+        radial-gradient(circle at 22% 18%, rgba(56, 78, 66, 0.42), transparent 45%),
+        radial-gradient(circle at 80% 75%, rgba(34, 42, 48, 0.65), transparent 50%),
+        linear-gradient(135deg, #0d1210 0%, #151c1a 48%, #090c0b 100%);
+      font-family: "Segoe UI", "Hiragino Kaku Gothic ProN", "Meiryo", sans-serif;
+      color: #e5ebe7;
+      overflow: hidden;
+    }
+
+    #os-desktop {
+      position: absolute;
+      inset: 0 0 44px 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      flex-wrap: wrap;
+      align-content: flex-start;
+      gap: 14px 10px;
+    }
+
+    .os-icon {
+      width: 82px;
+      padding: 8px 4px;
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      text-align: center;
+      font-size: 12px;
+      color: #dde4df;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9);
+      border: 1px solid transparent;
+    }
+
+    .os-icon:hover {
+      background: rgba(255, 255, 255, 0.08);
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+
+    .os-icon-glyph {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      background: rgba(20, 28, 25, 0.85);
+      border: 1px solid rgba(170, 195, 180, 0.25);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+    }
+
+    .os-window {
+      position: absolute;
+      width: min(88vw, 500px);
+      min-height: 240px;
+      max-height: 76vh;
+      background: rgba(20, 25, 23, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(160, 180, 168, 0.28);
+      border-radius: 10px;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .os-win-header {
+      height: 34px;
+      background: rgba(30, 38, 35, 0.96);
+      border-bottom: 1px solid rgba(160, 180, 168, 0.18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 10px 0 12px;
+      cursor: move;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+    }
+
+    .os-win-controls {
+      display: flex;
+      gap: 6px;
+    }
+
+    .os-win-btn {
+      width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      border: none;
+      background: rgba(255, 255, 255, 0.08);
+      color: #dbe3de;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+    }
+
+    .os-win-btn:hover {
+      background: rgba(220, 80, 70, 0.8);
+      color: #fff;
+    }
+
+    .os-win-body {
+      padding: 14px;
+      overflow-y: auto;
+      font-size: 13px;
+      line-height: 1.65;
+      color: #d7e0da;
+      flex: 1;
+    }
+
+    .os-file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .os-file-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      cursor: pointer;
+    }
+
+    .os-file-item:hover {
+      background: rgba(120, 165, 140, 0.16);
+      border-color: rgba(140, 185, 160, 0.35);
+    }
+
+    .os-log-line {
+      font-family: "Courier New", monospace;
+      font-size: 12px;
+      padding: 2px 0;
+      color: #9ec4a8;
+    }
+
+    .os-log-warn {
+      color: #e6b87a;
+    }
+
+    .os-log-err {
+      color: #e57a72;
+    }
+
+    #os-taskbar {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 44px;
+      background: rgba(12, 16, 14, 0.92);
+      backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(160, 180, 168, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+    }
+
+    .os-task-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .os-start-btn {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(160, 180, 168, 0.28);
+      background: rgba(45, 62, 54, 0.72);
+      color: #eef3f0;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .os-task-btn {
+      height: 28px;
+      padding: 0 10px;
+      border-radius: 5px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.08);
+      color: #dce4df;
+      font-size: 11px;
+      cursor: pointer;
+    }
+
+    .os-tray {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      color: #c8d4cd;
+      font-family: "Courier New", monospace;
+    }
+
+    #os-toast {
+      position: absolute;
+      right: 16px;
+      bottom: 58px;
+      width: min(86vw, 310px);
+      background: rgba(22, 29, 26, 0.96);
+      border: 1px solid rgba(180, 195, 160, 0.38);
+      border-radius: 8px;
+      padding: 12px 14px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.65);
+      display: none;
+      font-size: 12px;
+      z-index: 99;
+    }
+
+    /* OS Sign-In Lock Screen */
+    #os-lockscreen {
+      position: absolute;
+      inset: 0;
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 50% 30%, rgba(74, 102, 86, 0.28), transparent 55%),
+        rgba(8, 12, 10, 0.94);
+      backdrop-filter: blur(18px);
+      text-align: center;
+    }
+
+    #os-lock-clock {
+      font-size: clamp(2.8rem, 7vw, 4.6rem);
+      font-weight: 200;
+      letter-spacing: 0.08em;
+      color: #eef4f0;
+      font-family: "Courier New", monospace;
+      margin-bottom: 6px;
+    }
+
+    #os-lock-date {
+      font-size: 13px;
+      color: #9cb0a5;
+      letter-spacing: 0.14em;
+      margin-bottom: 36px;
+    }
+
+    .os-signin-card {
+      width: min(84vw, 300px);
+      padding: 20px;
+      border-radius: 12px;
+      background: rgba(22, 29, 26, 0.88);
+      border: 1px solid rgba(170, 195, 180, 0.24);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.65);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .os-avatar {
+      width: 54px;
+      height: 54px;
+      border-radius: 50%;
+      background: rgba(68, 92, 78, 0.55);
+      border: 1px solid rgba(190, 215, 200, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+    }
+
+    .os-signin-input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(170, 195, 180, 0.25);
+      background: rgba(10, 14, 12, 0.85);
+      color: #e8efea;
+      font-size: 12px;
+      text-align: center;
+      outline: none;
+    }
+
+    .os-signin-btn {
+      width: 100%;
+      padding: 8px 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(175, 205, 188, 0.4);
+      background: rgba(56, 82, 68, 0.85);
+      color: #f2f7f4;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      cursor: pointer;
+    }
+
+    .os-signin-btn:hover {
+      background: rgba(74, 108, 90, 0.95);
+    }
+
+    /* OS Desktop Context Menu */
+    #os-context-menu {
+      position: absolute;
+      z-index: 98;
+      min-width: 168px;
+      background: rgba(24, 31, 28, 0.97);
+      border: 1px solid rgba(165, 185, 173, 0.28);
+      border-radius: 7px;
+      padding: 5px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.7);
+      display: none;
+      font-size: 12px;
+    }
+
+    .os-ctx-item {
+      padding: 7px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      color: #dfe7e2;
+    }
+
+    .os-ctx-item:hover {
+      background: rgba(110, 155, 130, 0.22);
+    }
+
+    /* Laptop Zoom-In Flash / Transition Overlay */
+    #laptop-zoom-flash {
+      position: fixed;
+      inset: 0;
+      z-index: 46;
+      pointer-events: none;
+      opacity: 0;
+      background: radial-gradient(circle at center, rgba(145, 195, 172, 0.35), rgba(4, 7, 6, 0.95) 75%);
+      transition: opacity 0.45s ease;
+    }
+  </style>
+</head>
+<body>
+  <!-- Crunchy 3D Viewport -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- Retro CRT / VHS Post-Processing Overlays -->
+  <div id="crt-scanlines"></div>
+  <div id="vignette"></div>
+  <div id="vhs-noise"></div>
+  <div id="vhs-tracking"></div>
+
+  <!-- Wake-up Eyelids -->
+  <div id="eyelid-top" class="eyelid"></div>
+  <div id="eyelid-bottom" class="eyelid"></div>
+
+  <!-- Fade Curtain -->
+  <div id="fade-overlay"></div>
+
+  <!-- Scene 1: Title Screen UI -->
+  <div id="title-ui">
+    <div class="title-block">
+      <h1 class="title-main">GLITCH</h1>
+      <div class="title-sub">HUMAN DISORDER</div>
+    </div>
+
+    <div class="menu-list">
+      <button class="menu-btn" id="btn-start">START</button>
+      <button class="menu-btn" id="btn-load">LOAD</button>
+      <button class="menu-btn" id="btn-options">OPTIONS</button>
+    </div>
+  </div>
+
+  <!-- In-Game Minimal HUD -->
+  <div id="hud">
+    <div id="crosshair"></div>
+    <div id="interact-hint"></div>
+    <div id="subtitle-box"></div>
+    <div id="pc-hint">WASD: 移動 / マウス: 視点 / E: 調べる / ESC: OPTIONS</div>
+  </div>
+
+  <!-- iPad / Touch Controls -->
+  <div id="touch-controls">
+    <div id="look-zone"></div>
+    <div id="joystick-zone">
+      <div id="joystick-knob"></div>
+    </div>
+    <button id="touch-e-btn">E</button>
+  </div>
+
+  <!-- Retro Notice / Options Modal -->
+  <div id="retro-modal">
+    <div class="modal-title" id="modal-title">OPTIONS</div>
+    <div id="modal-body"></div>
+    <div style="text-align:right; margin-top:1rem;">
+      <button class="opt-btn" id="modal-close">RESUME / 閉じる</button>
+    </div>
+  </div>
+
+  <!-- Ending Overlay -->
+  <div id="ending-ui">
+    <div class="ending-line" id="ending-line">「今日はお休みしようか」</div>
+    <div class="ending-sub">GLITCH — HUMAN DISORDER / PROTOTYPE END</div>
+    <button class="menu-btn" id="btn-replay">最初からやり直す</button>
+  </div>
+
+  <!-- Close-up Inspection Overlay -->
+  <div id="inspect-overlay">
+    <div id="inspect-card">
+      <div id="inspect-title">INSPECT</div>
+      <div id="inspect-text"></div>
+      <button id="inspect-close-btn">もどる [E / ESC]</button>
+    </div>
+  </div>
+
+  <!-- High-Quality Desktop OS Overlay -->
+  <div id="os-overlay">
+    <div id="os-lockscreen">
+      <div id="os-lock-clock">07:42</div>
+      <div id="os-lock-date">12月20日 日曜日 — 朝</div>
+      <div class="os-signin-card">
+        <div class="os-avatar">👤</div>
+        <div style="font-size:13px;font-weight:600;">LOCAL_USER</div>
+        <input type="password" class="os-signin-input" id="os-pass-input" placeholder="パスコード（空欄でもサインイン可）" />
+        <button class="os-signin-btn" id="os-signin-btn">サインイン</button>
+      </div>
+    </div>
+
+    <div id="os-desktop">
+      <div class="os-icon" data-app="explorer">
+        <div class="os-icon-glyph">📁</div>
+        <span>ドキュメント</span>
+      </div>
+      <div class="os-icon" data-app="diary">
+        <div class="os-icon-glyph">📝</div>
+        <span>お薬の記録</span>
+      </div>
+      <div class="os-icon" data-app="mail">
+        <div class="os-icon-glyph">✉️</div>
+        <span>メール</span>
+      </div>
+      <div class="os-icon" data-app="photo">
+        <div class="os-icon-glyph">🖼️</div>
+        <span>家族写真.png</span>
+      </div>
+      <div class="os-icon" data-app="logs">
+        <div class="os-icon-glyph">⌨️</div>
+        <span>system.log</span>
+      </div>
+    </div>
+    <div id="os-context-menu">
+      <div class="os-ctx-item" id="ctx-open-logs">system.log を開く</div>
+      <div class="os-ctx-item" id="ctx-open-diary">お薬の記録を開く</div>
+      <div class="os-ctx-item" id="ctx-lock">サインイン画面に戻る</div>
+    </div>
+    <div id="os-toast"></div>
+    <div id="os-taskbar">
+      <div class="os-task-left">
+        <button class="os-start-btn" id="os-lock-btn">🔒 ロック</button>
+        <button class="os-start-btn" id="os-exit-btn">← 部屋に戻る</button>
+        <div id="os-task-windows" style="display:flex;gap:6px;"></div>
+      </div>
+      <div class="os-tray">
+        <span>🔊</span>
+        <span id="os-clock">07:42</span>
+      </div>
+    </div>
+  </div>
+  <div id="laptop-zoom-flash"></div>
+
+  <script>
+    /* =========================================================================
+       GLITCH — HUMAN DISORDER
+       Low-poly 90s/early-2000s PS1-style psychological horror prototype
+       ========================================================================= */
+
+    // ---------- Settings & State ----------
+    const settings = {
+      brightness: 100, // 50% - 200%
+      scanlines: false,
+      volume: 0.72,
+      sensitivity: 1.0,
+      forceTouch: ('ontouchstart' in window) || (navigator.maxTouchPoints > 0)
+    };
+
+    const STATE = {
+      TITLE: 'title',
+      TRANSITION_TO_BED: 'transition_to_bed',
+      WAKEUP: 'wakeup',
+      EXPLORE: 'explore',
+      INSPECT: 'inspect',
+      OS: 'os',
+      DOOR_EVENT: 'door_event',
+      MOTHER_REVEAL: 'mother_reveal',
+      ENDING: 'ending'
+    };
+
+    let gameState = STATE.TITLE;
+    let isOptionsOpen = false;
+    let subtitleTimer = null;
+    let exploreTime = 0;
+    let inspectedIds = new Set();    let doorEventTriggered = false;
+    let doorUnlocked = true;
+    let doorOpened = false;
+    let activeInteractable = null;
+    let currentSceneMode = 'bedroom'; // 'bedroom' | 'living'
+    let noteRead = false;
+    let laptopSpawned = false;
+    let targetDoorAngle = 0;
+    let roomLightsOn = {
+      bedroom: true,
+      hallway: true,
+      dining: true,
+      sideRoom: true,
+      study: true,
+      genkan: true
+    };
+    let roomLightRefs = {
+      bedroom: null,
+      hallway: null,
+      dining: null,
+      sideRoom: null,
+      study: null,
+      genkan: null
+    };
+    let isOutside = false;
+    let isZoomingLaptop = false;
+    let laptopZoomProgress = 0;
+    let laptopZoomStartPos = new THREE.Vector3();
+    let laptopZoomTargetPos = new THREE.Vector3();
+    let laptopZoomStartYaw = 0;
+    let laptopZoomStartPitch = 0;
+    let laptopZoomTargetYaw = 0;
+    let laptopZoomTargetPitch = 0;
+    let inspectReturnPos = new THREE.Vector3();
+    let inspectReturnYaw = 0;
+    let inspectReturnPitch = 0;
+    let outsideWorldGroup = null;
+    // DOM refs
+    const canvas = document.getElementById('game-canvas');
+    const crtScanlines = document.getElementById('crt-scanlines');
+    const fadeOverlay = document.getElementById('fade-overlay');
+    const eyelidTop = document.getElementById('eyelid-top');
+    const eyelidBottom = document.getElementById('eyelid-bottom');
+    const titleUi = document.getElementById('title-ui');
+    const hud = document.getElementById('hud');
+    const crosshair = document.getElementById('crosshair');
+    const interactHint = document.getElementById('interact-hint');
+    const subtitleBox = document.getElementById('subtitle-box');
+    const touchControls = document.getElementById('touch-controls');
+    const pcHint = document.getElementById('pc-hint');
+    const modal = document.getElementById('retro-modal');
+    const modalTitle = document.getElementById('modal-title');
+    const modalBody = document.getElementById('modal-body');
+    const endingUi = document.getElementById('ending-ui');
+    const inspectOverlay = document.getElementById('inspect-overlay');
+    const inspectTitle = document.getElementById('inspect-title');
+    const inspectText = document.getElementById('inspect-text');
+    const inspectCloseBtn = document.getElementById('inspect-close-btn');
+    const osOverlay = document.getElementById('os-overlay');
+    const osLockscreen = document.getElementById('os-lockscreen');
+    const osSigninBtn = document.getElementById('os-signin-btn');
+    const osPassInput = document.getElementById('os-pass-input');
+    const osLockBtn = document.getElementById('os-lock-btn');
+    const osContextMenu = document.getElementById('os-context-menu');
+    const laptopZoomFlash = document.getElementById('laptop-zoom-flash');
+    const osDesktop = document.getElementById('os-desktop');
+    const osTaskWindows = document.getElementById('os-task-windows');
+    const osToast = document.getElementById('os-toast');
+    const osExitBtn = document.getElementById('os-exit-btn');
+
+    // Core renderer & camera setup
+    const RENDER_W = 360;
+    const RENDER_H = 240;
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: false,
+      powerPreference: 'default'
+    });
+    renderer.setPixelRatio(1);
+    renderer.setSize(RENDER_W, RENDER_H, false);
+    renderer.toneMapping = THREE.NoToneMapping;
+    renderer.shadowMap.enabled = false;
+
+    const camera = new THREE.PerspectiveCamera(74, RENDER_W / RENDER_H, 0.08, 25);
+
+    // Dull dirty olive-black fog color (not pure black)
+    const FOG_COLOR = 0x0a0c07;
+    const titleScene = new THREE.Scene();
+    titleScene.background = new THREE.Color(0x030402);
+    titleScene.fog = new THREE.Fog(0x030402, 0.7, 8.2);
+
+    const bedroomScene = new THREE.Scene();
+    bedroomScene.background = new THREE.Color(FOG_COLOR);
+    bedroomScene.fog = new THREE.Fog(FOG_COLOR, 0.75, 8.2);
+
+    const livingScene = new THREE.Scene();
+    livingScene.background = new THREE.Color(FOG_COLOR);
+    livingScene.fog = new THREE.Fog(FOG_COLOR, 0.85, 9.0);
+
+    // Helper to build low-res pixelated canvas textures
+    function makeCanvasTexture(drawFn, size = 128, repeatX = 1, repeatY = 1) {
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      drawFn(ctx, size);
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      return tex;
+    }
+
+    // Input & timing globals
+    let yaw = 0;
+    let pitch = 0;
+    let isDraggingLook = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    const keys = {};
+    const joystickVec = { x: 0, y: 0 };
+    let footstepTimer = 0;
+    let animAccum = 0;
+    const RETRO_STEP = 1 / 12;
+
+    function setFade(opacity) {
+      fadeOverlay.style.opacity = String(opacity);
+    }
+
+    function applyBrightness() {
+      canvas.style.filter = `brightness(${settings.brightness}%) contrast(108%)`;
+    }
+
+    function applyCameraRotation() {
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+    }
+
+    function showSubtitle(text, duration = 3600) {
+      subtitleBox.textContent = text;
+      subtitleBox.style.display = 'block';
+      if (subtitleTimer) clearTimeout(subtitleTimer);
+      subtitleTimer = setTimeout(() => {
+        subtitleBox.style.display = 'none';
+      }, duration);
+    }
+
+    function markInspected(id) {
+      inspectedIds.add(id);
+    }
+
+    function openOptionsModal() {
+      isOptionsOpen = true;
+      renderOptionsModal();
+      modal.style.display = 'block';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+    }
+
+    function closeOptionsModal() {
+      isOptionsOpen = false;
+      modal.style.display = 'none';
+    }
+
+    function toggleOptions() {
+      if (isOptionsOpen) closeOptionsModal();
+      else openOptionsModal();
+    }
+
+    function addDirtyNoise(ctx, size, amount = 24, alpha = 0.22) {
+      for (let i = 0; i < size * 12; i++) {
+        const x = Math.random() * size;
+        const y = Math.random() * size;
+        const w = 1 + Math.floor(Math.random() * 4);
+        const h = 1 + Math.floor(Math.random() * 4);
+        const v = Math.floor(Math.random() * amount);
+        ctx.fillStyle = `rgba(${v},${v},${Math.floor(v * 0.7)},${alpha})`;
+        ctx.fillRect(x, y, w, h);
+      }
+    }
+
+    // Dirty muted olive/beige wallpaper with damp lower edge
+    const wallTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#474939';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#3d3f31';
+      for (let x = 0; x < s; x += 16) {
+        ctx.fillRect(x, 0, 5, s);
+      }
+      // Subtle repeating floral/damask motif in low-res pixels
+      ctx.fillStyle = 'rgba(28, 30, 20, 0.25)';
+      for (let y = 12; y < s; y += 32) {
+        for (let x = 12; x < s; x += 32) {
+          ctx.fillRect(x, y, 4, 4);
+          ctx.fillRect(x - 3, y + 2, 2, 2);
+          ctx.fillRect(x + 5, y + 2, 2, 2);
+        }
+      }
+      const g = ctx.createLinearGradient(0, s * 0.62, 0, s);
+      g.addColorStop(0, 'rgba(18,16,8,0)');
+      g.addColorStop(1, 'rgba(16,13,6,0.52)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, s, s);
+      addDirtyNoise(ctx, s, 46, 0.24);
+    }, 128, 3, 1);
+
+    // Worn Japanese apartment wooden floor
+    const floorTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#392d21';
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 16) {
+        ctx.fillStyle = y % 32 === 0 ? '#30241a' : '#413325';
+        ctx.fillRect(0, y, s, 15);
+        ctx.fillStyle = '#19120c';
+        ctx.fillRect(0, y + 15, s, 1);
+      }
+      for (let i = 0; i < 64; i++) {
+        ctx.fillStyle = 'rgba(20,14,7,0.3)';
+        ctx.fillRect(Math.random() * s, Math.random() * s, 18, 2);
+      }
+      addDirtyNoise(ctx, s, 32, 0.2);
+    }, 128, 3, 3);
+
+    // Ceiling stained concrete/tile
+    const ceilTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#4e5042';
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = '#36382c';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(0, 0, s / 2, s / 2);
+      ctx.strokeRect(s / 2, 0, s / 2, s / 2);
+      ctx.strokeRect(0, s / 2, s / 2, s / 2);
+      ctx.strokeRect(s / 2, s / 2, s / 2, s / 2);
+      // Water stain patch
+      ctx.fillStyle = 'rgba(26, 25, 14, 0.28)';
+      ctx.beginPath();
+      ctx.arc(s * 0.65, s * 0.35, 22, 0, Math.PI * 2);
+      ctx.fill();
+      addDirtyNoise(ctx, s, 36, 0.22);
+    }, 128, 3, 3);
+
+    // Wood furniture texture
+    const woodTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#453423';
+      ctx.fillRect(0, 0, s, s);
+      for (let y = 0; y < s; y += 6) {
+        ctx.fillStyle = 'rgba(18,12,5,0.28)';
+        ctx.fillRect(0, y, s, 2);
+      }
+      addDirtyNoise(ctx, s, 28, 0.18);
+    }, 64, 1, 1);
+
+    // Fabric / blanket texture
+    const blanketTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#4a5143';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#3a4134';
+      for (let y = 0; y < s; y += 12) {
+        ctx.fillRect(0, y, s, 4);
+      }
+      addDirtyNoise(ctx, s, 30, 0.2);
+    }, 64, 2, 2);
+
+    // Family photo texture (looks normal at a glance, slightly eerie/blurred faces)
+    const photoTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#6c6a58';
+      ctx.fillRect(0, 0, s, s);
+      ctx.fillStyle = '#49473a';
+      ctx.fillRect(0, s * 0.55, s, s * 0.45);
+      // Father silhouette
+      ctx.fillStyle = '#252620';
+      ctx.fillRect(22, 42, 24, 62);
+      ctx.fillStyle = '#99927c';
+      ctx.beginPath(); ctx.arc(34, 34, 10, 0, Math.PI * 2); ctx.fill();
+      // Mother silhouette
+      ctx.fillStyle = '#3d332a';
+      ctx.fillRect(78, 46, 22, 58);
+      ctx.fillStyle = '#a09882';
+      ctx.beginPath(); ctx.arc(89, 38, 9, 0, Math.PI * 2); ctx.fill();
+      // Child in middle
+      ctx.fillStyle = '#343c2e';
+      ctx.fillRect(52, 62, 18, 42);
+      ctx.fillStyle = '#aba38a';
+      ctx.beginPath(); ctx.arc(61, 54, 8, 0, Math.PI * 2); ctx.fill();
+      // Slight dark smudge over child's face
+      ctx.fillStyle = 'rgba(15,12,8,0.65)';
+      ctx.fillRect(55, 50, 12, 8);
+      addDirtyNoise(ctx, s, 40, 0.22);
+    }, 128, 1, 1);
+
+    // Wall clock texture
+    const clockTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#8b8875';
+      ctx.beginPath(); ctx.arc(s / 2, s / 2, s / 2 - 4, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#26231c';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.fillStyle = '#1d1c16';
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        ctx.fillRect(s / 2 + Math.cos(a) * 44 - 2, s / 2 + Math.sin(a) * 44 - 2, 4, 4);
+      }
+      ctx.strokeStyle = '#14130f';
+      ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(s / 2, s / 2); ctx.lineTo(s / 2 - 22, s / 2 - 14); ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(s / 2, s / 2); ctx.lineTo(s / 2 - 18, s / 2 + 32); ctx.stroke();
+      addDirtyNoise(ctx, s, 25, 0.14);
+    }, 128, 1, 1);
+
+    // Handwritten living room note texture
+    const noteTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#ddd7be';
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = 'rgba(130, 145, 165, 0.35)';
+      ctx.lineWidth = 1;
+      for (let y = 18; y < s; y += 16) {
+        ctx.beginPath(); ctx.moveTo(6, y); ctx.lineTo(s - 6, y); ctx.stroke();
+      }
+      ctx.fillStyle = '#26231d';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('今日はお休み', 12, 34);
+      ctx.fillText('しようか。', 12, 50);
+      ctx.fillText('お薬は朝ごはん', 12, 76);
+      ctx.fillText('食べたら飲んでね', 12, 92);
+      addDirtyNoise(ctx, s, 18, 0.12);
+    }, 128, 1, 1);
+
+    // High-detail outdoor asphalt & stone tile textures
+    const outdoorAsphaltTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#2d3236';
+      ctx.fillRect(0, 0, s, s);
+      for (let i = 0; i < 600; i++) {
+        const shade = 34 + Math.floor(Math.random() * 28);
+        ctx.fillStyle = `rgb(${shade},${shade + 2},${shade + 4})`;
+        ctx.fillRect(Math.random() * s, Math.random() * s, 2, 2);
+      }
+      ctx.fillStyle = 'rgba(180, 195, 205, 0.14)';
+      ctx.fillRect(0, s * 0.48, s, 3);
+    }, 128, 6, 6);
+
+    const outdoorStoneTex = makeCanvasTexture((ctx, s) => {
+      ctx.fillStyle = '#6c7378';
+      ctx.fillRect(0, 0, s, s);
+      ctx.strokeStyle = '#474d52';
+      ctx.lineWidth = 2;
+      for (let y = 0; y < s; y += 32) {
+        for (let x = 0; x < s; x += 32) {
+          ctx.strokeRect(x, y, 32, 32);
+        }
+      }
+      addDirtyNoise(ctx, s, 20, 0.1);
+    }, 128, 4, 4);
+
+    // Helper for MeshLambertMaterial
+    function lambert(opts) {
+      return new THREE.MeshLambertMaterial(opts);
+    }
+
+    function phong(opts) {
+      return new THREE.MeshPhongMaterial(opts);
+    }
+
+    // ---------- Web Audio API (Procedural SFX + Eerie Drone) ----------
+    let audioCtx = null;
+    let masterGain = null;
+    let humGain = null;
+    let subDroneGain = null;
+    let buzzGain = null;
+
+    function initAudio() {
+      if (audioCtx) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        return;
+      }
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = settings.volume;
+      masterGain.connect(audioCtx.destination);
+
+      // Low room hum
+      const humOsc = audioCtx.createOscillator();
+      humOsc.type = 'sawtooth';
+      humOsc.frequency.value = 54;
+      const humFilter = audioCtx.createBiquadFilter();
+      humFilter.type = 'lowpass';
+      humFilter.frequency.value = 105;
+      humGain = audioCtx.createGain();
+      humGain.gain.value = 0.045;
+      humOsc.connect(humFilter);
+      humFilter.connect(humGain);
+      humGain.connect(masterGain);
+      humOsc.start();
+
+      // Subtle dissonant psychological horror drone
+      const droneOsc = audioCtx.createOscillator();
+      droneOsc.type = 'sine';
+      droneOsc.frequency.value = 82.4; // E2
+      const droneDetune = audioCtx.createOscillator();
+      droneDetune.type = 'triangle';
+      droneDetune.frequency.value = 86.2; // slightly detuned for unease
+      const droneFilter = audioCtx.createBiquadFilter();
+      droneFilter.type = 'lowpass';
+      droneFilter.frequency.value = 180;
+      subDroneGain = audioCtx.createGain();
+      subDroneGain.gain.value = 0.025;
+      droneOsc.connect(droneFilter);
+      droneDetune.connect(droneFilter);
+      droneFilter.connect(subDroneGain);
+      subDroneGain.connect(masterGain);
+      droneOsc.start();
+      droneDetune.start();
+
+      // Electric bulb buzz (for title screen flicker)
+      const buzzOsc = audioCtx.createOscillator();
+      buzzOsc.type = 'square';
+      buzzOsc.frequency.value = 120;
+      const buzzFilter = audioCtx.createBiquadFilter();
+      buzzFilter.type = 'bandpass';
+      buzzFilter.frequency.value = 240;
+      buzzGain = audioCtx.createGain();
+      buzzGain.gain.value = 0.0;
+      buzzOsc.connect(buzzFilter);
+      buzzFilter.connect(buzzGain);
+      buzzGain.connect(masterGain);
+      buzzOsc.start();
+    }
+
+    function setBulbBuzz(on) {
+      if (!buzzGain || !audioCtx) return;
+      buzzGain.gain.setValueAtTime(on ? 0.05 : 0.0, audioCtx.currentTime);
+    }
+
+    function playFootstep() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(75 + Math.random() * 18, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.09);
+      g.gain.setValueAtTime(0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.11);
+    }
+
+    function playKnock(intensity = 1.0) {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(115, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+      g.gain.setValueAtTime(0.58 * intensity, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    }
+
+    function playDoorCreak() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const filter = audioCtx.createBiquadFilter();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(135, now);
+      osc.frequency.linearRampToValueAtTime(88, now + 0.55);
+      osc.frequency.linearRampToValueAtTime(102, now + 1.0);
+      filter.type = 'bandpass';
+      filter.frequency.value = 320;
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(0.17, now + 0.15);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 1.05);
+      osc.connect(filter);
+      filter.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 1.1);
+    }
+
+    function playEerieSting() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      [62, 65.5, 123.5].forEach((freq) => {
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.85, now + 2.7);
+        const f = audioCtx.createBiquadFilter();
+        f.type = 'lowpass';
+        f.frequency.value = 280;
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.13, now + 0.18);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 2.9);
+        osc.connect(f);
+        f.connect(g);
+        g.connect(masterGain);
+        osc.start(now);
+        osc.stop(now + 3.0);
+      });
+    }
+
+    function playClick() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.value = 320;
+      g.gain.setValueAtTime(0.06, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+      osc.connect(g);
+      g.connect(masterGain);
+      osc.start(now);
+      osc.stop(now + 0.05);
+    }
+
+    // ---------- Build Scene 1: Title Apartment Living Room ----------
+    let titleLight, titleBulbMat;
+    let titleFlickerTimer = 0.8;
+    let titleLightOn = false;
+
+    function buildTitleScene() {
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 5.4), lambert({ map: floorTex }));
+      floor.rotation.x = -Math.PI / 2;
+      titleScene.add(floor);
+
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 5.4), lambert({ map: ceilTex }));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.y = 2.8;
+      titleScene.add(ceil);
+
+      const wallMat = lambert({ map: wallTex, side: THREE.DoubleSide });
+      const backWall = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.8), wallMat);
+      backWall.position.set(0, 1.4, -2.7);
+      titleScene.add(backWall);
+
+      const leftWall = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.8), wallMat);
+      leftWall.rotation.y = Math.PI / 2;
+      leftWall.position.set(-3.1, 1.4, 0);
+      titleScene.add(leftWall);
+
+      const rightWall = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 2.8), wallMat);
+      rightWall.rotation.y = -Math.PI / 2;
+      rightWall.position.set(3.1, 1.4, 0);
+      titleScene.add(rightWall);
+
+      // Single hanging overhead bulb
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 6), lambert({ color: 0x151512 }));
+      cord.position.set(0, 2.52, -0.4);
+      titleScene.add(cord);
+
+      titleBulbMat = new THREE.MeshBasicMaterial({ color: 0x11110d });
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), titleBulbMat);
+      bulb.position.set(0, 2.22, -0.4);
+      titleScene.add(bulb);
+
+      titleLight = new THREE.PointLight(0xd2cfa0, 0, 9.5, 1.4);
+      titleLight.position.set(0, 2.1, -0.4);
+      titleScene.add(titleLight);
+
+      titleScene.add(new THREE.AmbientLight(0x0b0e08, 0.08));
+
+      // Sofa
+      const sofaMat = lambert({ color: 0x454032 });
+      const sofaBase = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.42, 0.85), sofaMat);
+      sofaBase.position.set(-0.9, 0.21, -2.05);
+      titleScene.add(sofaBase);
+      const sofaBack = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.55, 0.22), sofaMat);
+      sofaBack.position.set(-0.9, 0.65, -2.38);
+      titleScene.add(sofaBack);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.58, 0.85), sofaMat);
+      armL.position.set(-1.92, 0.32, -2.05);
+      titleScene.add(armL);
+      const armR = armL.clone();
+      armR.position.x = 0.12;
+      titleScene.add(armR);
+
+      // Low table
+      const tableTop = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 0.68), lambert({ map: woodTex }));
+      tableTop.position.set(-0.7, 0.36, -0.85);
+      titleScene.add(tableTop);
+      const legGeo = new THREE.BoxGeometry(0.06, 0.34, 0.06);
+      [[-1.2, -1.12], [-0.2, -1.12], [-1.2, -0.58], [-0.2, -0.58]].forEach(([x, z]) => {
+        const leg = new THREE.Mesh(legGeo, lambert({ map: woodTex }));
+        leg.position.set(x, 0.17, z);
+        titleScene.add(leg);
+      });
+
+      // Old CRT TV stand & TV
+      const tvStand = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.48, 0.52), lambert({ map: woodTex }));
+      tvStand.position.set(1.75, 0.24, -1.95);
+      titleScene.add(tvStand);
+      const crtBody = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.54, 0.48), lambert({ color: 0x262621 }));
+      crtBody.position.set(1.75, 0.74, -1.95);
+      titleScene.add(crtBody);
+      const crtScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.38), lambert({ color: 0x222923 }));
+      crtScreen.position.set(1.75, 0.75, -1.70);
+      titleScene.add(crtScreen);
+
+      // Apartment front door (genkan)
+      const genkanDoor = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.05, 0.92), lambert({ color: 0x3a372f }));
+      genkanDoor.position.set(3.04, 1.02, 0.25);
+      titleScene.add(genkanDoor);
+
+      // Window
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 1.45), lambert({ color: 0x2c2f27 }));
+      winFrame.position.set(-3.04, 1.55, -0.75);
+      titleScene.add(winFrame);
+      const winGlass = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.0), lambert({ color: 0x161b14 }));
+      winGlass.rotation.y = Math.PI / 2;
+      winGlass.position.set(-2.99, 1.55, -0.75);
+      titleScene.add(winGlass);
+
+      // Child's school bag (randoseru)
+      const bag = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.2), lambert({ color: 0x522620 }));
+      bag.position.set(0.38, 0.17, -0.82);
+      bag.rotation.y = -0.35;
+      titleScene.add(bag);
+    }
+
+    // ---------- Build Scene 2 & 3: Bedroom + Hallway ----------
+    const interactables = [];
+    const livingInteractables = [];
+    let doorPivot = null;
+    let laptopGroup = null;
+
+    function registerInteractable(mesh, id, label, onInteract) {
+      mesh.userData = { id, label, onInteract };
+      interactables.push(mesh);
+    }
+
+    function registerLivingInteractable(mesh, id, label, onInteract) {
+      mesh.userData = { id, label, onInteract };
+      livingInteractables.push(mesh);
+    }
+
+    function buildLivingScene() {
+      livingScene.add(new THREE.AmbientLight(0x737760, 0.68));
+      const lLight = new THREE.PointLight(0xd2cfa0, 1.15, 9.0, 1.3);
+      lLight.position.set(0, 2.25, -0.4);
+      livingScene.add(lLight);
+
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.2), lambert({ map: floorTex }));
+      floor.rotation.x = -Math.PI / 2;
+      livingScene.add(floor);
+
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 5.2), lambert({ map: ceilTex }));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.y = 2.75;
+      livingScene.add(ceil);
+
+      const wallMat = lambert({ map: wallTex, side: THREE.DoubleSide });
+      const north = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.75), wallMat);
+      north.position.set(0, 1.375, -2.6);
+      livingScene.add(north);
+      const south = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.75), wallMat);
+      south.rotation.y = Math.PI;
+      south.position.set(0, 1.375, 2.6);
+      livingScene.add(south);
+      const west = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.75), wallMat);
+      west.rotation.y = Math.PI / 2;
+      west.position.set(-2.8, 1.375, 0);
+      livingScene.add(west);
+      const east = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 2.75), wallMat);
+      east.rotation.y = -Math.PI / 2;
+      east.position.set(2.8, 1.375, 0);
+      livingScene.add(east);
+
+      // Dining table
+      const tTop = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.07, 0.9), lambert({ map: woodTex }));
+      tTop.position.set(0, 0.72, -0.7);
+      livingScene.add(tTop);
+      const tLegGeo = new THREE.BoxGeometry(0.07, 0.7, 0.07);
+      [[-0.62, -1.06], [0.62, -1.06], [-0.62, -0.34], [0.62, -0.34]].forEach(([x, z]) => {
+        const l = new THREE.Mesh(tLegGeo, lambert({ map: woodTex }));
+        l.position.set(x, 0.35, z);
+        livingScene.add(l);
+      });
+
+      // The Note left by parents
+      const noteMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.34), lambert({ map: noteTex }));
+      noteMesh.rotation.x = -Math.PI / 2;
+      noteMesh.position.set(-0.08, 0.762, -0.62);
+      noteMesh.rotation.z = 0.08;
+      livingScene.add(noteMesh);
+      registerLivingInteractable(noteMesh, 'note', '書置き', () => {
+        noteRead = true;
+        if (laptopGroup && !laptopSpawned) {
+          laptopSpawned = true;
+          laptopGroup.visible = true;
+        }
+        openInspect(
+          'LIVING / 書置き',
+          '「今日はお休みしようか」\n「お薬は朝ごはん食べたら飲んでね」\n\n……熱でもあるのかな。\nでも、朝ごはんもお薬も見当たらない。',
+          new THREE.Vector3(-0.08, 1.18, -0.35),
+          new THREE.Vector3(-0.08, 0.76, -0.62)
+        );
+      });
+
+      // Door back to bedroom
+      const backDoor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.02, 0.08), lambert({ color: 0x3b3126 }));
+      backDoor.position.set(0, 1.01, 2.55);
+      livingScene.add(backDoor);
+      registerLivingInteractable(backDoor, 'back_door', '自分の部屋に戻る', () => {
+        transitionToBedroomFromLiving();
+      });
+    }
+
+    function buildBedroomScene() {
+      // Muted overcast greenish-brown morning light
+      bedroomScene.add(new THREE.AmbientLight(0x6e735c, 0.65));
+      const winLight = new THREE.PointLight(0x9ea584, 1.15, 10.5, 1.3);
+      winLight.position.set(-2.9, 1.85, -0.5);
+      bedroomScene.add(winLight);
+
+      const ceilLight = new THREE.PointLight(0x8c8767, 0.42, 8.5, 1.4);
+      ceilLight.position.set(0, 2.65, 0);
+      bedroomScene.add(ceilLight);
+
+      // Expanded Bedroom dimensions: W=6.4 (-3.2..3.2), D=5.8 (-2.9..2.9), H=2.95
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 5.8), lambert({ map: floorTex }));
+      floor.rotation.x = -Math.PI / 2;
+      bedroomScene.add(floor);
+
+      const ceil = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 5.8), lambert({ map: ceilTex }));
+      ceil.rotation.x = Math.PI / 2;
+      ceil.position.y = 2.95;
+      bedroomScene.add(ceil);
+
+      const wallMat = lambert({ map: wallTex, side: THREE.DoubleSide });
+      const northWall = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 2.95), wallMat);
+      northWall.position.set(0, 1.475, -2.9);
+      bedroomScene.add(northWall);
+
+      // Baseboards along walls for grounding
+      const baseMat = lambert({ color: 0x262218 });
+      const baseNorth = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.11, 0.04), baseMat);
+      baseNorth.position.set(0, 0.055, -2.88);
+      bedroomScene.add(baseNorth);
+
+      const baseWest = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 5.8), baseMat);
+      baseWest.position.set(-3.18, 0.055, 0);
+      bedroomScene.add(baseWest);
+
+      const baseEast = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 5.8), baseMat);
+      baseEast.position.set(3.18, 0.055, 0);
+      bedroomScene.add(baseEast);
+
+      // South wall split around doorway opening (x: 1.04 to 2.04, y: 0 to 2.15, z: 2.9)
+      const southLeft = new THREE.Mesh(new THREE.PlaneGeometry(4.24, 2.95), wallMat);
+      southLeft.rotation.y = Math.PI;
+      southLeft.position.set(-1.08, 1.475, 2.9);
+      bedroomScene.add(southLeft);
+
+      const southRight = new THREE.Mesh(new THREE.PlaneGeometry(1.16, 2.95), wallMat);
+      southRight.rotation.y = Math.PI;
+      southRight.position.set(2.62, 1.475, 2.9);
+      bedroomScene.add(southRight);
+
+      const southTop = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.8), wallMat);
+      southTop.rotation.y = Math.PI;
+      southTop.position.set(1.54, 2.55, 2.9);
+      bedroomScene.add(southTop);
+
+      // Door frame jambs & lintel
+      const jambMat = lambert({ map: woodTex });
+      const jambL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.18, 0.16), jambMat);
+      jambL.position.set(1.01, 1.09, 2.9);
+      bedroomScene.add(jambL);
+      const jambR = jambL.clone();
+      jambR.position.x = 2.07;
+      bedroomScene.add(jambR);
+      const jambTop = new THREE.Mesh(new THREE.BoxGeometry(1.14, 0.08, 0.16), jambMat);
+      jambTop.position.set(1.54, 2.16, 2.9);
+      bedroomScene.add(jambTop);
+
+      const westWall = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.95), wallMat);
+      westWall.rotation.y = Math.PI / 2;
+      westWall.position.set(-3.2, 1.475, 0);
+      bedroomScene.add(westWall);
+
+      // Window frame & curtains on west wall
+      const winFrameT = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 1.8), jambMat);
+      winFrameT.position.set(-3.16, 2.15, -0.6);
+      bedroomScene.add(winFrameT);
+      const winFrameB = winFrameT.clone();
+      winFrameB.position.y = 0.95;
+      bedroomScene.add(winFrameB);
+      const curtainMat = lambert({ color: 0x3b4032 });
+      const curtainL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.55, 0.36), curtainMat);
+      curtainL.position.set(-3.13, 1.55, -1.42);
+      bedroomScene.add(curtainL);
+      const curtainR = curtainL.clone();
+      curtainR.position.z = 0.22;
+      bedroomScene.add(curtainR);
+
+      const eastWall = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 2.95), wallMat);
+      eastWall.rotation.y = -Math.PI / 2;
+      eastWall.position.set(3.2, 1.475, 0);
+      bedroomScene.add(eastWall);
+
+      // Bedroom Bed, Desk, Chair & Bookshelf
+      const bedFrame = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.28, 2.05), lambert({ map: woodTex }));
+      bedFrame.position.set(-2.25, 0.14, -1.45);
+      bedroomScene.add(bedFrame);
+
+      const mattress = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.16, 1.92), lambert({ color: 0x676b59 }));
+      mattress.position.set(-2.25, 0.36, -1.45);
+      bedroomScene.add(mattress);
+
+      const blanket = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.12, 1.35), lambert({ map: blanketTex }));
+      blanket.position.set(-2.25, 0.44, -1.12);
+      bedroomScene.add(blanket);
+
+      const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.11, 0.34), lambert({ color: 0x8d8d79 }));
+      pillow.position.set(-2.25, 0.48, -2.14);
+      bedroomScene.add(pillow);
+
+      const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.06, 0.68), lambert({ map: woodTex }));
+      deskTop.position.set(0.85, 0.72, -2.35);
+      bedroomScene.add(deskTop);
+      const deskLegGeo = new THREE.BoxGeometry(0.06, 0.7, 0.06);
+      [[0.28, -2.64], [1.42, -2.64], [0.28, -2.06], [1.42, -2.06]].forEach(([x, z]) => {
+        const leg = new THREE.Mesh(deskLegGeo, lambert({ map: woodTex }));
+        leg.position.set(x, 0.35, z);
+        bedroomScene.add(leg);
+      });
+
+      const chairSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.05, 0.46), lambert({ map: woodTex }));
+      chairSeat.position.set(0.85, 0.44, -1.72);
+      bedroomScene.add(chairSeat);
+      const chairBack = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.44, 0.05), lambert({ map: woodTex }));
+      chairBack.position.set(0.85, 0.68, -1.51);
+      bedroomScene.add(chairBack);
+
+      const shelfBack = new THREE.Mesh(new THREE.BoxGeometry(0.36, 1.75, 1.15), lambert({ map: woodTex }));
+      shelfBack.position.set(2.98, 0.875, -1.2);
+      bedroomScene.add(shelfBack);
+      for (let i = 0; i < 6; i++) {
+        const book = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.24, 0.06),
+          lambert({ color: i % 2 === 0 ? 0x4b3b2c : 0x344239 })
+        );
+        book.position.set(2.92, 0.56 + (i % 3) * 0.42, -1.55 + i * 0.11);
+        bedroomScene.add(book);
+      }
+
+      // Wider, detailed apartment hallway behind the door (z: 2.9 to 5.9, x: -0.3 to 3.4)
+      const hallFloor = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.0), lambert({ map: floorTex }));
+      hallFloor.rotation.x = -Math.PI / 2;
+      hallFloor.position.set(1.55, 0, 4.4);
+      bedroomScene.add(hallFloor);
+
+      const hallCeil = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 3.0), lambert({ map: ceilTex }));
+      hallCeil.rotation.x = Math.PI / 2;
+      hallCeil.position.set(1.55, 2.95, 4.4);
+      bedroomScene.add(hallCeil);
+
+      const hallBackWall = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 2.95), wallMat);
+      hallBackWall.rotation.y = Math.PI;
+      hallBackWall.position.set(1.55, 1.475, 5.9);
+      bedroomScene.add(hallBackWall);
+
+      const hallLeftWall = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.95), wallMat);
+      hallLeftWall.rotation.y = Math.PI / 2;
+      hallLeftWall.position.set(-0.3, 1.475, 4.4);
+      bedroomScene.add(hallLeftWall);
+
+      const hallRightWall = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 2.95), wallMat);
+      hallRightWall.rotation.y = -Math.PI / 2;
+      hallRightWall.position.set(3.4, 1.475, 4.4);
+      bedroomScene.add(hallRightWall);
+
+      // Hallway details: baseboards, ceiling fixture, wall switch, framed print, runner mat
+      const hallBaseL = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.11, 3.0), baseMat);
+      hallBaseL.position.set(-0.28, 0.055, 4.4);
+      bedroomScene.add(hallBaseL);
+      const hallBaseR = hallBaseL.clone();
+      hallBaseR.position.x = 3.38;
+      bedroomScene.add(hallBaseR);
+
+      const hallFixture = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.07, 0.26), new THREE.MeshBasicMaterial({ color: 0xcbd0a6 }));
+      hallFixture.position.set(1.55, 2.91, 4.3);
+      bedroomScene.add(hallFixture);
+
+      const hallSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.02), lambert({ color: 0x9b9882 }));
+      hallSwitch.position.set(0.84, 1.22, 2.92);
+      bedroomScene.add(hallSwitch);
+      registerInteractable(hallSwitch, 'hall_light_switch', '廊下の照明スイッチ', () => {
+        roomLightsOn.hallway = !roomLightsOn.hallway;
+        if (roomLightRefs.hallway) roomLightRefs.hallway.intensity = roomLightsOn.hallway ? 1.45 : 0.04;
+        hallFixture.material.color.setHex(roomLightsOn.hallway ? 0xcbd0a6 : 0x2b2d22);
+        showSubtitle(roomLightsOn.hallway ? '廊下の明かりをつけた。' : '廊下の明かりを消した。', 2200);
+      });
+
+      const bedSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.02), lambert({ color: 0x9b9882 }));
+      bedSwitch.position.set(0.68, 1.22, 2.88);
+      bedroomScene.add(bedSwitch);
+      registerInteractable(bedSwitch, 'bed_light_switch', '部屋の照明スイッチ', () => {
+        roomLightsOn.bedroom = !roomLightsOn.bedroom;
+        if (roomLightRefs.bedroom) roomLightRefs.bedroom.intensity = roomLightsOn.bedroom ? 1.15 : 0.06;
+        showSubtitle(roomLightsOn.bedroom ? '部屋の明かりをつけた。' : '部屋の明かりを消した。', 2200);
+      });
+
+      const hallFrame = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.46, 0.38), lambert({ color: 0x2a231b }));
+      hallFrame.position.set(-0.27, 1.56, 4.4);
+      bedroomScene.add(hallFrame);
+      const hallPrint = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.38), lambert({ map: photoTex }));
+      hallPrint.rotation.y = Math.PI / 2;
+      hallPrint.position.set(-0.245, 1.56, 4.4);
+      bedroomScene.add(hallPrint);
+
+      const hallMat = new THREE.Mesh(new THREE.PlaneGeometry(1.05, 2.3), lambert({ color: 0x3b352c }));
+      hallMat.rotation.x = -Math.PI / 2;
+      hallMat.position.set(1.55, 0.008, 4.4);
+      bedroomScene.add(hallMat);
+
+      // Sickly greenish-olive hallway light
+      const hallLight = new THREE.PointLight(0xbec97e, 1.5, 6.5, 1.4);
+      hallLight.position.set(1.55, 2.5, 3.45);
+      bedroomScene.add(hallLight);
+      roomLightRefs.hallway = hallLight;
+
+      // Room A off hallway: Dining & Kitchen corner (x: 3.4 to 7.2, z: 4.15 to 5.25 doorway)
+      const dinFloor = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), lambert({ map: floorTex }));
+      dinFloor.rotation.x = -Math.PI / 2;
+      dinFloor.position.set(5.3, 0, 4.7);
+      bedroomScene.add(dinFloor);
+
+      const dinCeil = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 4.2), lambert({ map: ceilTex }));
+      dinCeil.rotation.x = Math.PI / 2;
+      dinCeil.position.set(5.3, 2.95, 4.7);
+      bedroomScene.add(dinCeil);
+
+      const dinNorth = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.95), wallMat);
+      dinNorth.position.set(5.3, 1.475, 2.6);
+      bedroomScene.add(dinNorth);
+
+      const dinSouth = new THREE.Mesh(new THREE.PlaneGeometry(3.8, 2.95), wallMat);
+      dinSouth.rotation.y = Math.PI;
+      dinSouth.position.set(5.3, 1.475, 6.8);
+      bedroomScene.add(dinSouth);
+
+      const dinEast = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.95), wallMat);
+      dinEast.rotation.y = -Math.PI / 2;
+      dinEast.position.set(7.2, 1.475, 4.7);
+      bedroomScene.add(dinEast);
+
+      const dinWestN = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 2.95), wallMat);
+      dinWestN.rotation.y = Math.PI / 2;
+      dinWestN.position.set(3.4, 1.475, 3.375);
+      bedroomScene.add(dinWestN);
+
+      const dinWestS = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 2.95), wallMat);
+      dinWestS.rotation.y = Math.PI / 2;
+      dinWestS.position.set(3.4, 1.475, 6.025);
+      bedroomScene.add(dinWestS);
+
+      const dinLight = new THREE.PointLight(0xd2cfa0, 1.25, 8.5, 1.3);
+      dinLight.position.set(5.3, 2.5, 4.7);
+      bedroomScene.add(dinLight);
+      roomLightRefs.dining = dinLight;
+
+      const dinSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.11, 0.06), lambert({ color: 0x9b9882 }));
+      dinSwitch.position.set(3.42, 1.22, 4.02);
+      bedroomScene.add(dinSwitch);
+      registerInteractable(dinSwitch, 'din_light_switch', 'ダイニングの照明スイッチ', () => {
+        roomLightsOn.dining = !roomLightsOn.dining;
+        if (roomLightRefs.dining) roomLightRefs.dining.intensity = roomLightsOn.dining ? 1.25 : 0.05;
+        showSubtitle(roomLightsOn.dining ? 'ダイニングの明かりをつけた。' : 'ダイニングの明かりを消した。', 2200);
+      });
+
+      const livTableTop = new THREE.Mesh(new THREE.BoxGeometry(1.35, 0.07, 0.88), lambert({ map: woodTex }));
+      livTableTop.position.set(4.85, 0.72, 4.7);
+      bedroomScene.add(livTableTop);
+      const livLegGeo = new THREE.BoxGeometry(0.07, 0.7, 0.07);
+      [[4.25, 4.32], [5.45, 4.32], [4.25, 5.08], [5.45, 5.08]].forEach(([x, z]) => {
+        const l = new THREE.Mesh(livLegGeo, lambert({ map: woodTex }));
+        l.position.set(x, 0.35, z);
+        bedroomScene.add(l);
+      });
+
+      const dinChair1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.44, 0.42), lambert({ map: woodTex }));
+      dinChair1.position.set(4.85, 0.22, 4.02);      bedroomScene.add(dinChair1);
+      const dinChair2 = dinChair1.clone();
+      dinChair2.position.set(4.85, 0.22, 5.38);
+      bedroomScene.add(dinChair2);
+
+      const kitchenCounter = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.82, 2.2), lambert({ color: 0x55584a }));
+      kitchenCounter.position.set(6.78, 0.41, 4.7);
+      bedroomScene.add(kitchenCounter);
+
+      // Handwritten Note on the dining table
+      const livNote = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.38), lambert({ map: noteTex }));
+      livNote.rotation.x = -Math.PI / 2;
+      livNote.position.set(4.82, 0.762, 4.66);
+      livNote.rotation.z = 0.08;
+      bedroomScene.add(livNote);
+
+      const livNoteStand = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.02), lambert({ map: noteTex }));
+      livNoteStand.position.set(4.82, 0.84, 4.82);
+      livNoteStand.rotation.x = -0.22;
+      bedroomScene.add(livNoteStand);
+
+      const inspectNoteAction = () => {
+        noteRead = true;
+        if (laptopGroup && !laptopSpawned) {
+          laptopSpawned = true;
+          laptopGroup.visible = true;
+        }
+        openInspect(
+          'DINING / 書置き',
+          '「今日はお休みしようか」\n「お薬は朝ごはん食べたら飲んでね」\n\n……熱でもあるのかな。\nでも、朝ごはんもお薬も見当たらない。',
+          new THREE.Vector3(4.82, 1.18, 4.32),
+          new THREE.Vector3(4.82, 0.78, 4.72)
+        );
+      };
+      registerInteractable(livNote, 'living_note', '書置き', inspectNoteAction);
+      registerInteractable(livNoteStand, 'living_note_stand', '書置き', inspectNoteAction);
+
+      // Room B off hallway end: Quiet Side Room (x: -0.4 to 3.2, z: 5.9 to 9.4, doorway at x: 1.05..2.05)
+      const sideFloor = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.5), lambert({ map: floorTex }));
+      sideFloor.rotation.x = -Math.PI / 2;
+      sideFloor.position.set(1.4, 0, 7.65);
+      bedroomScene.add(sideFloor);
+
+      const sideCeil = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 3.5), lambert({ map: ceilTex }));
+      sideCeil.rotation.x = Math.PI / 2;
+      sideCeil.position.set(1.4, 2.95, 7.65);
+      bedroomScene.add(sideCeil);
+
+      const sideSouth = new THREE.Mesh(new THREE.PlaneGeometry(3.6, 2.95), wallMat);
+      sideSouth.rotation.y = Math.PI;
+      sideSouth.position.set(1.4, 1.475, 9.4);
+      bedroomScene.add(sideSouth);
+
+      const sideWest = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.95), wallMat);
+      sideWest.rotation.y = Math.PI / 2;
+      sideWest.position.set(-0.4, 1.475, 7.65);
+      bedroomScene.add(sideWest);
+
+      const sideEast = new THREE.Mesh(new THREE.PlaneGeometry(3.5, 2.95), wallMat);
+      sideEast.rotation.y = -Math.PI / 2;
+      sideEast.position.set(3.2, 1.475, 7.65);
+      bedroomScene.add(sideEast);
+
+      const sideNorthL = new THREE.Mesh(new THREE.PlaneGeometry(1.45, 2.95), wallMat);
+      sideNorthL.position.set(0.325, 1.475, 5.9);
+      bedroomScene.add(sideNorthL);
+
+      const sideNorthR = new THREE.Mesh(new THREE.PlaneGeometry(1.15, 2.95), wallMat);
+      sideNorthR.position.set(2.625, 1.475, 5.9);
+      bedroomScene.add(sideNorthR);
+
+      const sideLight = new THREE.PointLight(0xb6bf94, 1.0, 7.5, 1.35);
+      sideLight.position.set(1.55, 2.5, 7.65);
+      bedroomScene.add(sideLight);
+      roomLightRefs.sideRoom = sideLight;
+
+      const sideSwitch = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.02), lambert({ color: 0x9b9882 }));
+      sideSwitch.position.set(0.92, 1.22, 5.92);
+      bedroomScene.add(sideSwitch);
+      registerInteractable(sideSwitch, 'side_light_switch', '奥の小部屋の照明スイッチ', () => {
+        roomLightsOn.sideRoom = !roomLightsOn.sideRoom;
+        if (roomLightRefs.sideRoom) roomLightRefs.sideRoom.intensity = roomLightsOn.sideRoom ? 1.0 : 0.05;
+        showSubtitle(roomLightsOn.sideRoom ? '奥の小部屋の明かりをつけた。' : '奥の小部屋の明かりを消した。', 2200);
+      });
+
+      const sideCabinet = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.52, 0.52), lambert({ map: woodTex }));
+      sideCabinet.position.set(2.45, 0.26, 9.05);
+      bedroomScene.add(sideCabinet);
+
+      const sideSofa = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.42, 0.72), lambert({ color: 0x454032 }));
+      sideSofa.position.set(0.25, 0.21, 8.35);
+      bedroomScene.add(sideSofa);
+
+      const sideTable = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.54, 0.52), lambert({ map: woodTex }));
+      sideTable.position.set(0.95, 0.27, 8.35);
+      bedroomScene.add(sideTable);
+
+      // Room C off hallway west: Tatami / Washitsu corner (x: -3.2 to -0.3, z: 3.2 to 5.9, doorway at x=-0.3, z: 4.15..5.15)
+      const washitsuFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.7), lambert({ color: 0x565c3c }));
+      washitsuFloor.rotation.x = -Math.PI / 2;
+      washitsuFloor.position.set(-1.75, 0.005, 4.55);
+      bedroomScene.add(washitsuFloor);
+
+      const washitsuCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.7), lambert({ map: ceilTex }));
+      washitsuCeil.rotation.x = Math.PI / 2;
+      washitsuCeil.position.set(-1.75, 2.95, 4.55);
+      bedroomScene.add(washitsuCeil);
+
+      const washitsuNorth = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.95), wallMat);
+      washitsuNorth.position.set(-1.75, 1.475, 3.2);
+      bedroomScene.add(washitsuNorth);
+
+      const washitsuSouth = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 2.95), wallMat);
+      washitsuSouth.rotation.y = Math.PI;
+      washitsuSouth.position.set(-1.75, 1.475, 5.9);
+      bedroomScene.add(washitsuSouth);
+
+      const washitsuWest = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 2.95), wallMat);
+      washitsuWest.rotation.y = Math.PI / 2;
+      washitsuWest.position.set(-3.2, 1.475, 4.55);
+      bedroomScene.add(washitsuWest);
+
+      const washitsuLight = new THREE.PointLight(0xbec292, 0.95, 7.0, 1.4);
+      washitsuLight.position.set(-1.75, 2.5, 4.55);
+      bedroomScene.add(washitsuLight);
+
+      const washitsuZabuton = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), lambert({ color: 0x383d2b }));
+      washitsuZabuton.position.set(-1.75, 0.045, 4.55);
+      bedroomScene.add(washitsuZabuton);
+
+      const washitsuLowTable = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.34, 0.62), lambert({ map: woodTex }));
+      washitsuLowTable.position.set(-2.35, 0.17, 4.55);
+      bedroomScene.add(washitsuLowTable);
+
+      // Room D off quiet room east: Utility / Laundry nook (x: 3.2 to 5.4, z: 7.2 to 9.4, doorway at x=3.2, z: 7.8..8.8)
+      const utilFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), lambert({ color: 0x45483e }));
+      utilFloor.rotation.x = -Math.PI / 2;
+      utilFloor.position.set(4.3, 0.004, 8.3);
+      bedroomScene.add(utilFloor);
+
+      const utilCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), lambert({ map: ceilTex }));
+      utilCeil.rotation.x = Math.PI / 2;
+      utilCeil.position.set(4.3, 2.95, 8.3);
+      bedroomScene.add(utilCeil);
+
+      const utilNorth = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.95), wallMat);
+      utilNorth.position.set(4.3, 1.475, 7.2);
+      bedroomScene.add(utilNorth);
+
+      const utilSouth = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.95), wallMat);
+      utilSouth.rotation.y = Math.PI;
+      utilSouth.position.set(4.3, 1.475, 9.4);
+      bedroomScene.add(utilSouth);
+
+      const utilEast = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.95), wallMat);
+      utilEast.rotation.y = -Math.PI / 2;
+      utilEast.position.set(5.4, 1.475, 8.3);
+      bedroomScene.add(utilEast);
+
+      const utilLight = new THREE.PointLight(0xaab396, 0.9, 6.5, 1.4);
+      utilLight.position.set(4.3, 2.45, 8.3);
+      bedroomScene.add(utilLight);
+
+      const washerBody = new THREE.Mesh(new THREE.BoxGeometry(0.64, 0.82, 0.62), lambert({ color: 0x7c8075 }));
+      washerBody.position.set(4.95, 0.41, 8.9);
+      bedroomScene.add(washerBody);
+
+      const utilShelf = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.95, 1.1), lambert({ map: woodTex }));
+      utilShelf.position.set(5.08, 0.475, 7.8);
+      bedroomScene.add(utilShelf);
+
+      // Room E off hallway north-east: Study / Workroom (x: 3.4 to 6.6, z: 0.4 to 2.6, doorway at x: 4.5..5.5, z: 2.6)
+      const studyFloor = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), lambert({ map: floorTex }));
+      studyFloor.rotation.x = -Math.PI / 2;
+      studyFloor.position.set(5.0, 0, 1.5);
+      bedroomScene.add(studyFloor);
+
+      const studyCeil = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.2), lambert({ map: ceilTex }));
+      studyCeil.rotation.x = Math.PI / 2;
+      studyCeil.position.set(5.0, 2.95, 1.5);
+      bedroomScene.add(studyCeil);
+
+      const studyNorth = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 2.95), wallMat);
+      studyNorth.position.set(5.0, 1.475, 0.4);
+      bedroomScene.add(studyNorth);
+
+      const studyWest = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.95), wallMat);
+      studyWest.rotation.y = Math.PI / 2;
+      studyWest.position.set(3.4, 1.475, 1.5);
+      bedroomScene.add(studyWest);
+
+      const studyEast = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.95), wallMat);
+      studyEast.rotation.y = -Math.PI / 2;
+      studyEast.position.set(6.6, 1.475, 1.5);
+      bedroomScene.add(studyEast);
+
+      const studySouthL = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.95), wallMat);
+      studySouthL.rotation.y = Math.PI;
+      studySouthL.position.set(3.95, 1.475, 2.6);
+      bedroomScene.add(studySouthL);
+
+      const studySouthR = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.95), wallMat);
+      studySouthR.rotation.y = Math.PI;
+      studySouthR.position.set(6.05, 1.475, 2.6);
+      bedroomScene.add(studySouthR);
+
+      const studyLight = new THREE.PointLight(0xc8cfb0, 1.0, 7.0, 1.35);
+      studyLight.position.set(5.0, 2.5, 1.5);
+      bedroomScene.add(studyLight);
+      roomLightRefs.study = studyLight;
+
+      const studyDesk = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.72, 0.62), lambert({ map: woodTex }));
+      studyDesk.position.set(5.0, 0.36, 0.85);
+      bedroomScene.add(studyDesk);
+
+      // Room F: Genkan (Entrance) at hallway south-west (x: -2.4 to 0.15, z: 5.9 to 7.6, outer door at z: 7.6, x: -1.1)
+      const genkanFloor = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 1.7), lambert({ color: 0x545750 }));
+      genkanFloor.rotation.x = -Math.PI / 2;
+      genkanFloor.position.set(-1.125, 0.006, 6.75);
+      bedroomScene.add(genkanFloor);
+
+      const genkanCeil = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 1.7), lambert({ map: ceilTex }));
+      genkanCeil.rotation.x = Math.PI / 2;
+      genkanCeil.position.set(-1.125, 2.95, 6.75);
+      bedroomScene.add(genkanCeil);
+
+      const genkanWest = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 2.95), wallMat);
+      genkanWest.rotation.y = Math.PI / 2;
+      genkanWest.position.set(-2.4, 1.475, 6.75);
+      bedroomScene.add(genkanWest);
+
+      const genkanNorth = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 2.95), wallMat);
+      genkanNorth.position.set(-1.125, 1.475, 5.9);
+      bedroomScene.add(genkanNorth);
+
+      const genkanSouth = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 2.95), wallMat);
+      genkanSouth.rotation.y = Math.PI;
+      genkanSouth.position.set(-1.125, 1.475, 7.6);
+      bedroomScene.add(genkanSouth);
+
+      const genkanLight = new THREE.PointLight(0xb8c2a8, 1.0, 6.5, 1.35);
+      genkanLight.position.set(-1.125, 2.5, 6.75);
+      bedroomScene.add(genkanLight);
+      roomLightRefs.genkan = genkanLight;
+
+      const shoeRack = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.85, 1.15), lambert({ map: woodTex }));
+      shoeRack.position.set(-2.12, 0.425, 6.65);
+      bedroomScene.add(shoeRack);
+
+      const outerDoor = new THREE.Mesh(new THREE.BoxGeometry(0.92, 2.08, 0.08), phong({ color: 0x3a434c, shininess: 65 }));
+      outerDoor.position.set(-1.1, 1.04, 7.55);
+      bedroomScene.add(outerDoor);
+      registerInteractable(outerDoor, 'outer_door', '玄関ドア（外へ出る）', () => {
+        enterOutdoorWorld();
+      });
+
+      // Fresh outside-bedroom space: tranquil stone courtyard, garden terrace, low wall & lanterns
+      outsideWorldGroup = new THREE.Group();
+      outsideWorldGroup.name = 'outside_bedroom_world';
+      outsideWorldGroup.visible = false;
+
+      const courtyardGround = new THREE.Mesh(
+        new THREE.PlaneGeometry(36, 36),
+        phong({
+          map: outdoorStoneTex,
+          color: 0x869288,
+          shininess: 35
+        })
+      );
+      courtyardGround.rotation.x = -Math.PI / 2;
+      courtyardGround.position.set(1.5, -0.01, 18.0);
+      outsideWorldGroup.add(courtyardGround);
+
+      const gardenPatch = new THREE.Mesh(
+        new THREE.PlaneGeometry(18, 14),
+        lambert({ color: 0x3b4d36 })
+      );
+      gardenPatch.rotation.x = -Math.PI / 2;
+      gardenPatch.position.set(1.5, 0.004, 21.0);
+      outsideWorldGroup.add(gardenPatch);
+
+      // Stone pathway leading out into the courtyard
+      for (let i = 0; i < 6; i++) {
+        const slab = new THREE.Mesh(
+          new THREE.BoxGeometry(1.1, 0.04, 0.9),
+          phong({ map: outdoorStoneTex, color: 0x9ea79e, shininess: 45 })
+        );
+        slab.position.set(-1.1 + i * 0.45, 0.015, 8.4 + i * 1.45);
+        outsideWorldGroup.add(slab);
+      }
+
+      // Low garden wall & stone lanterns
+      const lowWall = new THREE.Mesh(
+        new THREE.BoxGeometry(16.0, 0.85, 0.35),
+        phong({ map: outdoorStoneTex, color: 0x7c857d, shininess: 30 })
+      );
+      lowWall.position.set(1.5, 0.425, 25.5);
+      outsideWorldGroup.add(lowWall);
+
+      [
+        { x: -3.4, z: 9.8 },
+        { x: 2.2, z: 13.5 },
+        { x: 5.8, z: 18.0 }
+      ].forEach((lp) => {
+        const post = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 1.35, 0.28),
+          phong({ color: 0x6f7870, shininess: 40 })
+        );
+        post.position.set(lp.x, 0.675, lp.z);
+        outsideWorldGroup.add(post);
+
+        const cap = new THREE.Mesh(
+          new THREE.BoxGeometry(0.46, 0.14, 0.46),
+          phong({ color: 0x565e57, shininess: 45 })
+        );
+        cap.position.set(lp.x, 1.42, lp.z);
+        outsideWorldGroup.add(cap);
+
+        const glow = new THREE.Mesh(
+          new THREE.BoxGeometry(0.18, 0.22, 0.18),
+          new THREE.MeshBasicMaterial({ color: 0xffe6a8 })
+        );
+        glow.position.set(lp.x, 1.24, lp.z);
+        outsideWorldGroup.add(glow);
+      });
+
+      // Return doorway to go back inside
+      const backInsideDoor = new THREE.Mesh(
+        new THREE.BoxGeometry(0.92, 2.06, 0.1),
+        phong({ color: 0x5b4a38, shininess: 50 })
+      );
+      backInsideDoor.position.set(-1.1, 1.03, 7.64);
+      outsideWorldGroup.add(backInsideDoor);
+      registerInteractable(backInsideDoor, 'back_inside_door', 'ドア（室内へ戻る）', () => {
+        returnIndoorFromOutdoor();
+      });
+
+      const courtyardLight = new THREE.PointLight(0xffe4b5, 2.2, 24.0, 1.15);
+      courtyardLight.position.set(0.8, 4.2, 13.0);
+      outsideWorldGroup.add(courtyardLight);
+
+      const skyFillLight = new THREE.DirectionalLight(0xc2d4c8, 1.3);
+      skyFillLight.position.set(6, 14, 16);
+      outsideWorldGroup.add(skyFillLight);
+
+      bedroomScene.add(outsideWorldGroup);
+
+      // Laptop on the bedroom desk (hidden until note is inspected)
+      laptopGroup = new THREE.Group();
+      laptopGroup.position.set(0.85, 0.75, -2.35);
+      laptopGroup.visible = false;
+
+      const lpBase = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.24), lambert({ color: 0x2a2e2c }));
+      lpBase.position.set(0, 0.01, 0);
+      laptopGroup.add(lpBase);
+
+      const lpScreenFrame = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.24, 0.02), lambert({ color: 0x1e2220 }));
+      lpScreenFrame.position.set(0, 0.13, -0.11);
+      lpScreenFrame.rotation.x = -0.22;
+      laptopGroup.add(lpScreenFrame);
+
+      const lpGlow = new THREE.PointLight(0x88b8a0, 0.45, 2.2, 1.5);
+      lpGlow.position.set(0, 0.18, 0.05);
+
+      roomLightRefs.bedroom = winLight;
+      laptopGroup.add(lpGlow);
+      bedroomScene.add(laptopGroup);
+      registerInteractable(lpScreenFrame, 'laptop', 'ノートパソコン', () => {
+        if (laptopGroup && laptopGroup.visible) {
+          startLaptopZoomIn();
+        }
+      });
+
+      // Hinged Bedroom Door (pivot on left jamb x=1.04, z=2.9)
+      doorPivot = new THREE.Group();
+      doorPivot.position.set(1.04, 0, 2.9);
+      const doorMesh = new THREE.Mesh(
+        new THREE.BoxGeometry(1.0, 2.12, 0.07),
+        lambert({ color: 0x3b3126 })
+      );
+      doorMesh.position.set(0.5, 1.06, 0);
+      doorPivot.add(doorMesh);
+      const handle = new THREE.Mesh(
+        new THREE.SphereGeometry(0.04, 6, 6),
+        lambert({ color: 0x9b9272 })
+      );
+      handle.position.set(0.9, 1.02, -0.06);
+      doorPivot.add(handle);
+      bedroomScene.add(doorPivot);
+      registerInteractable(doorMesh, 'door', 'ドア', () => {
+        if (!doorOpened) {
+          doorOpened = true;
+          targetDoorAngle = 1.48;
+          playDoorCreak();
+          showSubtitle('ドアが開いた。そのまま廊下へ歩いていける。', 3200);
+        } else {
+          doorOpened = false;
+          targetDoorAngle = 0;
+          playClick();
+        }
+      });
+    }
+
+    // ---------- Close-up Inspection Logic ----------
+    function openInspect(title, text, camPos, lookAtPos) {
+      if (gameState !== STATE.EXPLORE) return;
+      gameState = STATE.INSPECT;
+      inspectReturnPos.copy(camera.position);
+      inspectReturnYaw = yaw;
+      inspectReturnPitch = pitch;
+
+      camera.position.copy(camPos);
+      const dir = lookAtPos.clone().sub(camPos).normalize();
+      yaw = Math.atan2(-dir.x, -dir.z);
+      pitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+      applyCameraRotation();
+
+      inspectTitle.textContent = title;
+      inspectText.textContent = text;
+      inspectOverlay.style.display = 'flex';
+      hud.style.display = 'none';
+      touchControls.style.display = 'none';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+    }
+
+    function closeInspect() {
+      if (gameState !== STATE.INSPECT) return;
+      inspectOverlay.style.display = 'none';
+      camera.position.copy(inspectReturnPos);
+      yaw = inspectReturnYaw;
+      pitch = inspectReturnPitch;
+      applyCameraRotation();
+      gameState = STATE.EXPLORE;
+      hud.style.display = 'block';
+      updateTouchVisibility();
+    }
+
+    inspectCloseBtn.addEventListener('click', closeInspect);
+    inspectOverlay.addEventListener('click', (e) => {
+      if (e.target === inspectOverlay) closeInspect();
+    });
+
+    // ---------- Scene Transitions (Living <-> Bedroom <-> Outdoor) ----------
+    function enterOutdoorWorld() {
+      setFade(1);
+      setTimeout(() => {
+        isOutside = true;
+        if (outsideWorldGroup) outsideWorldGroup.visible = true;
+        bedroomScene.background = new THREE.Color(0x232d28);
+        bedroomScene.fog = new THREE.Fog(0x232d28, 8.0, 28.0);
+        camera.position.set(-1.1, 1.56, 8.65);
+        yaw = 0.0;
+        pitch = -0.02;
+        applyCameraRotation();
+        setFade(0);
+        showSubtitle('ドアを出ると、石畳と低い塀のある静かな中庭が広がっていた。', 4400);
+      }, 850);
+    }
+
+    function returnIndoorFromOutdoor() {
+      setFade(1);
+      setTimeout(() => {
+        isOutside = false;
+        if (outsideWorldGroup) outsideWorldGroup.visible = false;
+        bedroomScene.background = new THREE.Color(FOG_COLOR);
+        bedroomScene.fog = new THREE.Fog(FOG_COLOR, 0.75, 8.2);
+        camera.position.set(-1.1, 1.5, 6.85);
+        yaw = 0;
+        pitch = -0.04;
+        applyCameraRotation();
+        setFade(0);
+        showSubtitle('室内へ戻った。', 2600);
+      }, 850);
+    }
+
+    function transitionToLiving() {
+      setFade(1);
+      setTimeout(() => {
+        currentSceneMode = 'living';
+        camera.position.set(0, 1.5, 1.9);
+        yaw = 0;
+        pitch = -0.06;
+        applyCameraRotation();
+        setFade(0);
+        showSubtitle('リビングだ。……誰もいない。テーブルに何か置いてある。', 4200);
+      }, 900);
+    }
+
+    function transitionToBedroomFromLiving() {
+      setFade(1);
+      setTimeout(() => {
+        currentSceneMode = 'bedroom';
+        camera.position.set(1.25, 1.5, 1.55);
+        yaw = 0.28;
+        pitch = -0.08;
+        applyCameraRotation();
+        if (noteRead && laptopGroup && !laptopSpawned) {
+          laptopSpawned = true;
+          laptopGroup.visible = true;
+          showSubtitle('……さっきまでなかったはずの、ノートパソコンが机にある。', 4600);
+        } else {
+          showSubtitle('自分の部屋に戻ってきた。', 2800);
+        }
+        setFade(0);
+      }, 900);
+    }
+
+    // ---------- High-Quality Desktop OS Game ----------
+    let osZ = 10;
+    let osToastTimer = null;
+    const osOpenWindows = new Map();
+
+    function startLaptopZoomIn() {
+      if (isZoomingLaptop || gameState !== STATE.EXPLORE) return;
+      isZoomingLaptop = true;
+      laptopZoomProgress = 0;
+      laptopZoomStartPos.copy(camera.position);
+      laptopZoomTargetPos.set(0.85, 0.94, -2.02);
+      laptopZoomStartYaw = yaw;
+      laptopZoomStartPitch = pitch;
+
+      const lookAtScreen = new THREE.Vector3(0.85, 0.88, -2.4);
+      const dir = lookAtScreen.sub(laptopZoomTargetPos).normalize();
+      laptopZoomTargetYaw = Math.atan2(-dir.x, -dir.z);
+      laptopZoomTargetPitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+
+      hud.style.display = 'none';
+      touchControls.style.display = 'none';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      laptopZoomFlash.style.opacity = '0.85';
+      playClick();
+    }
+
+    function showOsToast(title, body) {
+      osToast.innerHTML = `<div style="font-weight:700;margin-bottom:4px;color:#e9d59c;">${title}</div><div>${body}</div>`;
+      osToast.style.display = 'block';
+      if (osToastTimer) clearTimeout(osToastTimer);
+      osToastTimer = setTimeout(() => { osToast.style.display = 'none'; }, 4800);
+    }
+
+    function openOsGame() {
+      isZoomingLaptop = false;
+      laptopZoomFlash.style.opacity = '0';
+      gameState = STATE.OS;
+      hud.style.display = 'none';
+      touchControls.style.display = 'none';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      osLockscreen.style.display = 'flex';
+      osOverlay.style.display = 'block';
+      playClick();
+    }
+
+    function unlockOsDesktop() {
+      osLockscreen.style.display = 'none';
+      osPassInput.value = '';
+      playClick();
+      setTimeout(() => {
+        showOsToast('リマインダー (07:42)', '「お薬はもう飲んだ？」');
+      }, 1800);
+    }
+
+    osSigninBtn.addEventListener('click', unlockOsDesktop);
+    osPassInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') unlockOsDesktop();
+    });
+    osLockBtn.addEventListener('click', () => {
+      osContextMenu.style.display = 'none';
+      osLockscreen.style.display = 'flex';
+      playClick();
+    });
+
+    osDesktop.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      osContextMenu.style.left = `${Math.min(window.innerWidth - 180, e.clientX)}px`;
+      osContextMenu.style.top = `${Math.min(window.innerHeight - 120, e.clientY)}px`;
+      osContextMenu.style.display = 'block';
+    });
+    window.addEventListener('click', (e) => {
+      if (!osContextMenu.contains(e.target)) {
+        osContextMenu.style.display = 'none';
+      }
+    });
+    document.getElementById('ctx-open-logs').onclick = () => {
+      osContextMenu.style.display = 'none';
+      openOsApp('logs');
+    };
+    document.getElementById('ctx-open-diary').onclick = () => {
+      osContextMenu.style.display = 'none';
+      openOsApp('diary');
+    };
+    document.getElementById('ctx-lock').onclick = () => {
+      osContextMenu.style.display = 'none';
+      osLockscreen.style.display = 'flex';
+    };
+
+    function closeOsGame() {
+      osOverlay.style.display = 'none';
+      osContextMenu.style.display = 'none';
+      gameState = STATE.EXPLORE;
+      hud.style.display = 'block';
+      updateTouchVisibility();
+    }
+
+    osExitBtn.addEventListener('click', closeOsGame);
+
+    function createOsWindow(id, title, contentHtml) {
+      if (osOpenWindows.has(id)) {
+        const w = osOpenWindows.get(id);
+        w.style.zIndex = String(++osZ);
+        return;
+      }
+      const win = document.createElement('div');
+      win.className = 'os-window';
+      win.style.left = `${Math.min(window.innerWidth - 320, 90 + (osOpenWindows.size * 28))}px`;
+      win.style.top = `${Math.min(window.innerHeight - 260, 48 + (osOpenWindows.size * 24))}px`;
+      win.style.zIndex = String(++osZ);
+      win.innerHTML = `
+        <div class="os-win-header">
+          <span>${title}</span>
+          <div class="os-win-controls">
+            <button class="os-win-btn" data-close="${id}">×</button>
+          </div>
+        </div>
+        <div class="os-win-body">${contentHtml}</div>
+      `;
+      osDesktop.appendChild(win);
+      osOpenWindows.set(id, win);
+
+      const taskBtn = document.createElement('button');
+      taskBtn.className = 'os-task-btn';
+      taskBtn.textContent = title;
+      taskBtn.onclick = () => { win.style.zIndex = String(++osZ); };
+      osTaskWindows.appendChild(taskBtn);
+
+      win.querySelector('[data-close]').onclick = () => {
+        win.remove();
+        taskBtn.remove();
+        osOpenWindows.delete(id);
+      };
+      win.onmousedown = () => { win.style.zIndex = String(++osZ); };
+
+      // Drag support
+      const header = win.querySelector('.os-win-header');
+      let drag = false, ox = 0, oy = 0;
+      header.onmousedown = (e) => {
+        drag = true;
+        ox = e.clientX - win.offsetLeft;
+        oy = e.clientY - win.offsetTop;
+      };
+      window.addEventListener('mousemove', (e) => {
+        if (!drag) return;
+        win.style.left = `${Math.max(0, Math.min(window.innerWidth - 120, e.clientX - ox))}px`;
+        win.style.top = `${Math.max(0, Math.min(window.innerHeight - 80, e.clientY - oy))}px`;
+      });
+      window.addEventListener('mouseup', () => { drag = false; });
+    }
+
+    function openOsApp(app) {
+      playClick();
+      if (app === 'explorer') {
+        createOsWindow('explorer', 'ドキュメント', `
+          <div class="os-file-list">
+            <div class="os-file-item" data-open="diary">📝 お薬の記録.txt</div>
+            <div class="os-file-item" data-open="mail">✉️ 受信トレイ (2)</div>
+            <div class="os-file-item" data-open="photo">🖼️ 家族写真.png</div>
+            <div class="os-file-item" data-open="logs">⌨️ system.log</div>
+          </div>
+        `);
+        const w = osOpenWindows.get('explorer');
+        w.querySelectorAll('[data-open]').forEach((el) => {
+          el.onclick = () => openOsApp(el.dataset.open);
+        });
+      } else if (app === 'diary') {
+        createOsWindow('diary', 'お薬の記録.txt', `
+          <div><strong>12月20日（07:42）</strong><br>熱はない。でも「朝ごはんを食べたら飲んで」と書かれている。</div>
+          <hr style="border-color:rgba(255,255,255,0.1);margin:10px 0;">
+          <div><strong>12月20日（07:42）</strong><br>同じ日付のメモがもう一つある。いつ書いたんだろう。</div>
+          <hr style="border-color:rgba(255,255,255,0.1);margin:10px 0;">
+          <div style="color:#e6b87a;">※「風邪薬」とは、どこにも書いていない。</div>
+        `);
+      } else if (app === 'mail') {
+        createOsWindow('mail', 'メール — 受信トレイ', `
+          <div style="padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;margin-bottom:8px;">
+            <div style="font-weight:700;">件名：今日はお休みしようか</div>
+            <div style="font-size:11px;color:#98a89f;">差出人：母 / 送信：07:42</div>
+            <div style="margin-top:6px;">お薬は朝ごはん食べたら飲んでね。<br>無理して起きなくてもいいから。</div>
+          </div>
+          <div style="padding:8px;background:rgba(255,255,255,0.04);border-radius:6px;">
+            <div style="font-weight:700;color:#e57a72;">件名：（送信失敗）</div>
+            <div style="font-size:11px;color:#98a89f;">差出人：自分 / 送信：--:--</div>
+            <div style="margin-top:6px;">お母さん、いつから家にいないの？</div>
+          </div>
+        `);
+      } else if (app === 'photo') {
+        createOsWindow('photo', '家族写真.png', `
+          <div style="text-align:center;">
+            <div style="padding:18px;background:#101412;border:1px solid rgba(255,255,255,0.12);border-radius:6px;margin-bottom:10px;color:#a5b0a8;">
+              [ 画像を拡大中... ]<br><br>
+              中央の顔の部分だけ、データが存在しない。<br>
+              <span style="color:#e57a72;">ERROR: SUBJECT_IDENTITY_MISSING</span>
+            </div>
+          </div>
+        `);
+      } else if (app === 'logs') {
+        createOsWindow('logs', 'system.log', `
+          <div class="os-log-line">[07:42:00] BOOT: morning_loop_014</div>
+          <div class="os-log-line">[07:42:01] NOTE_STATE: placed_in_living_room</div>
+          <div class="os-log-line os-log-warn">[07:42:02] FEVER_CHECK: false (misread_by_user)</div>
+          <div class="os-log-line os-log-err">[07:42:03] PARENT_PRESENCE: NOT_FOUND</div>
+          <div style="margin-top:14px;text-align:right;">
+            <button class="os-start-btn" id="os-end-trigger" style="background:#5a2824;border-color:#9e4f48;">ログを最後まで読む</button>
+          </div>
+        `);
+        const endBtn = document.getElementById('os-end-trigger');
+        if (endBtn) {
+          endBtn.onclick = () => {
+            osOverlay.style.display = 'none';
+            startEnding();
+          };
+        }
+      }
+    }
+
+    osDesktop.querySelectorAll('.os-icon').forEach((icon) => {
+      icon.addEventListener('click', () => openOsApp(icon.dataset.app));
+    });
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') {
+        e.preventDefault();
+        if (gameState === STATE.INSPECT) {
+          closeInspect();
+          return;
+        }
+        if (gameState === STATE.OS) {
+          closeOsGame();
+          return;
+        }
+        toggleOptions();
+        return;
+      }
+      keys[e.code] = true;
+      if (e.code === 'KeyE') {
+        if (gameState === STATE.INSPECT) {
+          closeInspect();
+        } else if (gameState === STATE.EXPLORE && !isOptionsOpen) {
+          tryInteract();
+        }
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys[e.code] = false;
+    });
+
+    window.addEventListener('blur', () => {
+      Object.keys(keys).forEach((k) => { keys[k] = false; });
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+      isDraggingLook = true;
+      lastMouseX = e.clientX;
+      lastMouseY = e.clientY;
+      if (gameState === STATE.EXPLORE && !isOptionsOpen && canvas.requestPointerLock && document.pointerLockElement !== canvas) {
+        try {
+          canvas.requestPointerLock();
+        } catch (err) {
+          // Ignore if Pointer Lock is blocked by sandboxed iframe
+        }
+      }
+    });
+    window.addEventListener('mouseup', () => { isDraggingLook = false; });
+
+    window.addEventListener('mousemove', (e) => {
+      if (gameState !== STATE.EXPLORE || isOptionsOpen) return;
+      let dx = 0, dy = 0;
+      if (document.pointerLockElement === canvas) {
+        dx = e.movementX || 0;
+        dy = e.movementY || 0;
+      } else {
+        if (lastMouseX === 0 && lastMouseY === 0) {
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          return;
+        }
+        dx = e.clientX - lastMouseX;
+        dy = e.clientY - lastMouseY;
+        lastMouseX = e.clientX;
+        lastMouseY = e.clientY;
+      }
+      yaw -= dx * 0.0026 * settings.sensitivity;
+      pitch = Math.max(-1.25, Math.min(1.25, pitch - dy * 0.0026 * settings.sensitivity));
+      applyCameraRotation();
+    });
+
+    // Touch Controls (iPad)
+    const joystickZone = document.getElementById('joystick-zone');
+    const joystickKnob = document.getElementById('joystick-knob');
+    const lookZone = document.getElementById('look-zone');
+    const touchEBtn = document.getElementById('touch-e-btn');
+
+    let joyId = null, joyCenter = { x: 0, y: 0 };
+    joystickZone.addEventListener('touchstart', (e) => {
+      initAudio();
+      const t = e.changedTouches[0];
+      joyId = t.identifier;
+      const r = joystickZone.getBoundingClientRect();
+      joyCenter = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, { passive: false });
+
+    joystickZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (isOptionsOpen) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          const maxR = 38;
+          let dx = t.clientX - joyCenter.x;
+          let dy = t.clientY - joyCenter.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+          joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          joystickVec.x = dx / maxR;
+          joystickVec.y = dy / maxR;
+        }
+      }
+    }, { passive: false });
+
+    function endJoy(e) {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          joyId = null;
+          joystickKnob.style.transform = `translate(0px, 0px)`;
+          joystickVec.x = 0;
+          joystickVec.y = 0;
+        }
+      }
+    }
+    joystickZone.addEventListener('touchend', endJoy);
+    joystickZone.addEventListener('touchcancel', endJoy);
+
+    let lookId = null, lastTouch = { x: 0, y: 0 };
+    lookZone.addEventListener('touchstart', (e) => {
+      initAudio();
+      const t = e.changedTouches[0];
+      lookId = t.identifier;
+      lastTouch = { x: t.clientX, y: t.clientY };
+    }, { passive: false });
+
+    lookZone.addEventListener('touchmove', (e) => {
+      e.preventDefault();
+      if (gameState !== STATE.EXPLORE || isOptionsOpen) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === lookId) {
+          const dx = t.clientX - lastTouch.x;
+          const dy = t.clientY - lastTouch.y;
+          lastTouch = { x: t.clientX, y: t.clientY };
+          yaw -= dx * 0.0055 * settings.sensitivity;
+          pitch = Math.max(-1.25, Math.min(1.25, pitch - dy * 0.0055 * settings.sensitivity));
+          applyCameraRotation();
+        }
+      }
+    }, { passive: false });
+
+    lookZone.addEventListener('touchend', (e) => {
+      for (const t of e.changedTouches) { if (t.identifier === lookId) lookId = null; }
+    });
+
+    touchEBtn.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      initAudio();
+      if (gameState === STATE.EXPLORE && !isOptionsOpen) tryInteract();
+    }, { passive: false });
+
+    function updateTouchVisibility() {
+      const show = (gameState === STATE.EXPLORE) && settings.forceTouch;
+      touchControls.style.display = show ? 'block' : 'none';
+      pcHint.style.display = settings.forceTouch ? 'none' : 'block';
+    }
+
+    // Raycaster for interactions
+    const raycaster = new THREE.Raycaster();
+    function updateInteractableTarget() {
+      raycaster.setFromCamera({ x: 0, y: 0 }, camera);
+      const list = (currentSceneMode === 'living' ? livingInteractables : interactables)
+        .filter((obj) => obj.visible && (obj.userData.id !== 'laptop' || laptopSpawned));
+      const hits = raycaster.intersectObjects(list, false);
+      if (hits.length > 0 && hits[0].distance < 2.35) {
+        activeInteractable = hits[0].object;
+        crosshair.classList.add('active');
+        interactHint.textContent = `[E] ${activeInteractable.userData.label}`;
+        interactHint.style.display = 'block';
+      } else {
+        activeInteractable = null;
+        crosshair.classList.remove('active');
+        interactHint.style.display = 'none';
+      }
+    }
+
+    function tryInteract() {
+      if (activeInteractable && activeInteractable.userData.onInteract) {
+        playClick();
+        activeInteractable.userData.onInteract();
+      }
+    }
+
+    // ---------- Wake-Up Sequence (Stepped 12fps retro feel) ----------
+    let wakeupElapsed = 0;
+
+    function startWakeupSequence() {
+      gameState = STATE.WAKEUP;
+      wakeupElapsed = 0;
+      titleUi.style.display = 'none';
+      hud.style.display = 'none';
+      touchControls.style.display = 'none';
+
+      // Start lying flat on the back looking straight up at the ceiling
+      camera.position.set(-1.55, 0.56, -1.65);
+      yaw = -0.25;
+      pitch = Math.PI / 2 - 0.04;
+      applyCameraRotation();
+
+      eyelidTop.style.height = '50vh';
+      eyelidBottom.style.height = '50vh';
+      setFade(0);
+    }
+
+    function updateWakeupStepped(dt) {
+      wakeupElapsed += dt;
+      const t = wakeupElapsed;
+
+      if (t < 1.1) {
+        // First slow eyelid crack open while lying flat on back looking up
+        const p = t / 1.1;
+        const h = 50 * (1 - p * 0.68);
+        eyelidTop.style.height = `${h}vh`;
+        eyelidBottom.style.height = `${h}vh`;
+        pitch = (Math.PI / 2 - 0.04) - p * 0.14;
+        applyCameraRotation();
+      } else if (t < 1.7) {
+        // Blink / heavy eyelids again
+        const p = (t - 1.1) / 0.6;
+        const h = 16 + p * 34;
+        eyelidTop.style.height = `${h}vh`;
+        eyelidBottom.style.height = `${h}vh`;
+      } else if (t < 2.6) {
+        // Open eyes wider as head/upper body rises from lying on back
+        const p = (t - 1.7) / 0.9;
+        const h = 50 * (1 - p);
+        eyelidTop.style.height = `${h}vh`;
+        eyelidBottom.style.height = `${h}vh`;
+        camera.position.set(-1.55 + p * 0.18, 0.56 + p * 0.36, -1.65 + p * 0.32);
+        pitch = 1.39 - p * 0.98;
+        applyCameraRotation();
+      } else if (t < 3.4) {
+        eyelidTop.style.height = '0vh';
+        eyelidBottom.style.height = '0vh';
+      } else if (t < 5.4) {
+        // Sit up and step off the bed smoothly to standing eye level
+        const p = (t - 3.4) / 2.0;
+        const ease = p * p * (3 - 2 * p);
+        camera.position.set(
+          -1.37 + ease * 0.72,
+          0.92 + ease * 0.58,
+          -1.33 + ease * 0.58
+        );
+        pitch = 0.41 - ease * 0.49;
+        yaw = -0.25 - ease * 0.45;
+        applyCameraRotation();
+      } else if (t < 6.2) {
+        // Brief stillness looking toward window / bed edge
+      } else if (t < 7.5) {
+        // Look across toward desk & clock
+        const p = (t - 6.2) / 1.3;
+        const ease = p * p * (3 - 2 * p);
+        yaw = -0.7 + ease * 1.15;
+        pitch = -0.08 + Math.sin(p * Math.PI) * 0.04;
+        applyCameraRotation();
+      } else if (t < 8.2) {
+        // Brief pause
+      } else if (t < 9.5) {
+        // Turn toward the door area in one clean continuous sweep
+        const p = (t - 8.2) / 1.3;
+        const ease = p * p * (3 - 2 * p);
+        yaw = 0.45 - ease * 1.15;
+        applyCameraRotation();
+      } else if (t < 10.3) {
+        // Settle slightly toward room center while facing forward-right
+        const p = (t - 9.5) / 0.8;
+        const ease = p * p * (3 - 2 * p);
+        camera.position.set(-0.65 + ease * 0.3, 1.5, -0.75 + ease * 0.25);
+        yaw = -0.7 + ease * 0.35;
+        pitch = -0.08;
+        applyCameraRotation();
+      } else {
+        gameState = STATE.EXPLORE;        exploreTime = 0;
+        hud.style.display = 'block';
+        updateTouchVisibility();
+        showSubtitle('……朝だ。静かすぎる気がする。', 3800);
+      }
+    }
+
+    // ---------- Door Event (Disabled: Player moves freely) ----------
+    let doorEventTimer = 0;
+    let doorStartYaw = 0;
+    let doorStartPitch = 0;
+    let knockStep = 0;
+
+    function triggerDoorEvent() {
+      // No forced camera hijack; player stays in full control
+      doorEventTriggered = true;
+      doorUnlocked = true;
+    }
+
+    function updateDoorEventStepped(dt) {
+      gameState = STATE.EXPLORE;
+      updateTouchVisibility();
+    }
+
+    // ---------- Door Swing + Hallway Transition ----------
+    let revealTimer = 0;
+    let revealStartYaw = 0;
+    let revealStartPitch = 0;
+    let revealStartPos = new THREE.Vector3();
+    let revealStingPlayed = false;
+
+    function startMotherReveal() {
+      doorOpened = true;
+      gameState = STATE.MOTHER_REVEAL;
+      revealTimer = 0;
+      revealStingPlayed = false;
+      revealStartYaw = yaw;
+      revealStartPitch = pitch;
+      revealStartPos.copy(camera.position);
+      crosshair.classList.remove('active');
+      interactHint.style.display = 'none';
+      touchControls.style.display = 'none';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      playDoorCreak();
+    }
+
+    function updateMotherRevealStepped(dt) {
+      revealTimer += dt;
+      const t = revealTimer;
+
+      // Swing door outward into hallway
+      if (t < 1.15) {
+        const p = t / 1.15;
+        doorPivot.rotation.y = p * 1.48;
+      }
+
+      // Gently frame the empty hallway without crowding the door
+      if (t < 1.35) {
+        const p = t / 1.35;
+        const viewPos = new THREE.Vector3(1.15, 1.56, 1.45);
+        camera.position.lerpVectors(revealStartPos, viewPos, p);
+
+        const targetLook = new THREE.Vector3(1.25, 1.5, 3.4);
+        const dir = targetLook.sub(camera.position).normalize();
+        const targetYaw = Math.atan2(-dir.x, -dir.z);
+        const targetPitch = Math.asin(Math.max(-1, Math.min(1, dir.y)));
+        yaw = revealStartYaw + (targetYaw - revealStartYaw) * p;
+        pitch = revealStartPitch + (targetPitch - revealStartPitch) * p;
+        applyCameraRotation();
+      }
+
+      if (!revealStingPlayed && t > 0.65) {
+        revealStingPlayed = true;
+        showSubtitle('……廊下には誰もいない。リビングの方へ出てみよう。', 4600);
+      }
+
+      if (t > 2.4) {
+        transitionToLiving();
+        gameState = STATE.EXPLORE;
+        updateTouchVisibility();
+      }
+    }
+
+    // ---------- Ending ----------
+    function startEnding() {
+      gameState = STATE.ENDING;
+      hud.style.display = 'none';
+      touchControls.style.display = 'none';
+      if (document.pointerLockElement === canvas && document.exitPointerLock) {
+        document.exitPointerLock();
+      }
+      setFade(1);
+      setTimeout(() => {
+        endingUi.style.display = 'flex';
+      }, 1700);
+    }
+
+    // ---------- Title UI Buttons ----------
+    document.getElementById('btn-start').addEventListener('click', () => {
+      initAudio();
+      playClick();
+      if (gameState !== STATE.TITLE) return;
+      gameState = STATE.TRANSITION_TO_BED;
+      setBulbBuzz(false);
+      setFade(1);
+      setTimeout(() => {
+        startWakeupSequence();
+      }, 1850);
+    });
+
+    document.getElementById('btn-load').addEventListener('click', () => {
+      initAudio();
+      playClick();
+      isOptionsOpen = true;
+      modalTitle.textContent = 'LOAD';
+      modalBody.innerHTML = '<div style="padding:0.6rem 0; color:#a9a790;">セーブデータがありません。</div>';
+      modal.style.display = 'block';
+    });
+
+    document.getElementById('btn-options').addEventListener('click', () => {
+      openOptionsModal();
+    });
+
+    document.getElementById('modal-close').addEventListener('click', () => {
+      closeOptionsModal();
+    });
+
+    document.getElementById('btn-replay').addEventListener('click', () => {
+      playClick();
+      location.reload();
+    });
+
+    function renderOptionsModal() {
+      modalTitle.textContent = 'OPTIONS';
+      modalBody.innerHTML = `
+        <div class="opt-row">
+          <span>明るさ (BRIGHTNESS)</span>
+          <div class="opt-slider-wrap">
+            <input class="opt-range" type="range" id="opt-bright" min="50" max="200" step="5" value="${settings.brightness}">
+            <span class="opt-val" id="opt-bright-val">${settings.brightness}%</span>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span>音量 (VOLUME)</span>
+          <div class="opt-slider-wrap">
+            <input class="opt-range" type="range" id="opt-vol" min="0" max="100" step="5" value="${Math.round(settings.volume * 100)}">
+            <span class="opt-val" id="opt-vol-val">${Math.round(settings.volume * 100)}%</span>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span>視点感度 (SENSITIVITY)</span>
+          <div class="opt-slider-wrap">
+            <input class="opt-range" type="range" id="opt-sens" min="0.5" max="2.0" step="0.1" value="${settings.sensitivity.toFixed(1)}">
+            <span class="opt-val" id="opt-sens-val">${settings.sensitivity.toFixed(1)}</span>
+          </div>
+        </div>
+        <div class="opt-row">
+          <span>走査線 (CRT SCANLINES)</span>
+          <button class="opt-btn" id="opt-scan">${settings.scanlines ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="opt-row">
+          <span>タッチ操作 (TOUCH)</span>
+          <button class="opt-btn" id="opt-touch">${settings.forceTouch ? 'ON' : 'OFF'}</button>
+        </div>
+      `;
+
+      const brightSlider = document.getElementById('opt-bright');
+      const brightVal = document.getElementById('opt-bright-val');
+      brightSlider.oninput = () => {
+        settings.brightness = Number(brightSlider.value);
+        brightVal.textContent = `${settings.brightness}%`;
+        applyBrightness();
+      };
+
+      const volSlider = document.getElementById('opt-vol');
+      const volVal = document.getElementById('opt-vol-val');
+      volSlider.oninput = () => {
+        settings.volume = Number(volSlider.value) / 100;
+        volVal.textContent = `${volSlider.value}%`;
+        if (masterGain) masterGain.gain.value = settings.volume;
+      };
+
+      const sensSlider = document.getElementById('opt-sens');
+      const sensVal = document.getElementById('opt-sens-val');
+      sensSlider.oninput = () => {
+        settings.sensitivity = Number(sensSlider.value);
+        sensVal.textContent = settings.sensitivity.toFixed(1);
+      };
+
+      document.getElementById('opt-scan').onclick = () => {
+        settings.scanlines = !settings.scanlines;
+        crtScanlines.style.display = settings.scanlines ? 'block' : 'none';
+        renderOptionsModal();
+      };
+
+      document.getElementById('opt-touch').onclick = () => {
+        settings.forceTouch = !settings.forceTouch;
+        updateTouchVisibility();
+        renderOptionsModal();
+      };
+    }
+
+    // ---------- Main Loop ----------
+    let lastTime = 0;
+
+    // AABB obstacle colliders in XZ plane: { minX, maxX, minZ, maxZ }
+    const obstacles = [
+      // Expanded bedroom bed & desk & chair & bookshelf
+      { minX: -2.85, maxX: -1.65, minZ: -2.50, maxZ: -0.38 },
+      { minX: 0.18, maxX: 1.52, minZ: -2.72, maxZ: -1.96 },
+      { minX: 0.58, maxX: 1.12, minZ: -1.96, maxZ: -1.46 },
+      { minX: 2.76, maxX: 3.18, minZ: -1.80, maxZ: -0.60 },
+      // Dining & kitchen furniture (Room A)
+      { minX: 4.15, maxX: 5.55, minZ: 4.22, maxZ: 5.18 },
+      { minX: 4.60, maxX: 5.10, minZ: 3.78, maxZ: 4.22 },
+      { minX: 4.60, maxX: 5.10, minZ: 5.18, maxZ: 5.62 },
+      { minX: 6.45, maxX: 7.12, minZ: 3.55, maxZ: 5.85 },
+      // Quiet side room furniture (Room B)
+      { minX: 1.72, maxX: 3.18, minZ: 8.75, maxZ: 9.35 },
+      { minX: -0.15, maxX: 0.65, minZ: 7.95, maxZ: 8.75 },
+      { minX: 0.65, maxX: 1.25, minZ: 8.05, maxZ: 8.65 },
+      // Tatami room (Room C) & Utility room (Room D)
+      { minX: -2.80, maxX: -1.90, minZ: 4.20, maxZ: 4.90 },
+      { minX: 4.60, maxX: 5.32, minZ: 7.25, maxZ: 9.25 }
+    ];
+
+    function resolveCollisions(pos, radius = 0.24) {
+      if (isOutside) {
+        pos.x = Math.max(-3.05, Math.min(0.85, pos.x));
+        pos.z = Math.max(7.95, Math.min(27.5, pos.z));
+        return;
+      }
+
+      // Clamp strictly according to actual rendered walls and open doorways:
+      // - Bedroom: x in [-2.95, 2.95], z in [-2.65, 2.76] (door opening at x in [1.08, 2.00], z = 2.76)
+      // - Study (Room E): x in [3.65, 6.35], z in [0.65, 2.76] (doorway to hallway at x in [4.50, 5.50], z = 2.76)
+      // - Hallway: x in [-0.05, 3.15], z in [2.76, 5.80]
+      // - Dining/Kitchen (Room A): x in [3.15, 6.20], z in [4.15, 5.25]
+      // - Tatami/Washitsu (Room C): x in [-2.95, -0.05], z in [4.15, 5.15]
+      // - Quiet Side Room (Room B): x in [1.05, 2.05] in neck [5.80, 6.25], then x in [-0.15, 2.95], z in [6.25, 9.15]
+      // - Utility/Laundry (Room D): x in [2.95, 4.35], z in [7.80, 8.80]
+      // - Genkan (Room F): x in [-2.15, -0.05], z in [5.95, 7.35]
+
+      if (pos.z < 2.76) {
+        if (pos.x >= 3.25) {
+          pos.x = Math.max(3.65, Math.min(6.35, pos.x));
+          pos.z = Math.max(0.65, Math.min(2.76, pos.z));
+        } else {
+          pos.x = Math.max(-2.95, Math.min(2.95, pos.x));
+          pos.z = Math.max(-2.65, Math.min(2.76, pos.z));
+          if (pos.z > 2.66 && (pos.x < 1.08 || pos.x > 2.00)) {
+            pos.z = 2.66;
+          }
+        }
+      } else if (pos.z <= 5.80) {
+        if (!doorOpened) {
+          pos.z = 2.76;
+          pos.x = Math.max(-2.95, Math.min(2.95, pos.x));
+        } else if (pos.x >= 3.15 && pos.z >= 4.15 && pos.z <= 5.25) {
+          // Dining/Kitchen branch
+          pos.x = Math.max(3.15, Math.min(6.20, pos.x));
+          pos.z = Math.max(4.15, Math.min(5.25, pos.z));
+        } else if (pos.x <= -0.05 && pos.z >= 4.15 && pos.z <= 5.15) {
+          // Tatami/Washitsu branch
+          pos.x = Math.max(-2.95, Math.min(-0.05, pos.x));
+          pos.z = Math.max(4.15, Math.min(5.15, pos.z));
+        } else {
+          // Main hallway
+          pos.x = Math.max(-0.05, Math.min(3.15, pos.x));
+          pos.z = Math.max(2.76, Math.min(5.80, pos.z));
+        }
+      } else if (pos.z <= 7.35 && pos.x <= 0.35) {
+        // Genkan entrance
+        pos.x = Math.max(-2.15, Math.min(0.35, pos.x));
+        pos.z = Math.max(5.95, Math.min(7.35, pos.z));
+      } else if (pos.x >= 2.95 && pos.z >= 7.80 && pos.z <= 8.80) {
+        // Utility/Laundry nook
+        pos.x = Math.max(2.95, Math.min(4.35, pos.x));
+        pos.z = Math.max(7.80, Math.min(8.80, pos.z));
+      } else {
+        // Quiet side room (Room B)
+        if (pos.z < 6.25) {
+          pos.x = Math.max(1.05, Math.min(2.05, pos.x));
+        } else {
+          pos.x = Math.max(-0.15, Math.min(2.95, pos.x));
+        }
+        pos.z = Math.max(5.80, Math.min(9.15, pos.z));
+      }
+
+      for (const box of obstacles) {
+        const closestX = Math.max(box.minX, Math.min(pos.x, box.maxX));
+        const closestZ = Math.max(box.minZ, Math.min(pos.z, box.maxZ));
+        const dx = pos.x - closestX;
+        const dz = pos.z - closestZ;
+        const distSq = dx * dx + dz * dz;
+
+        if (distSq < radius * radius) {
+          const dist = Math.sqrt(distSq);
+          if (dist > 0.0001) {
+            const push = radius - dist;
+            pos.x += (dx / dist) * push;
+            pos.z += (dz / dist) * push;
+          } else {
+            const penLeft = Math.abs(pos.x - box.minX);
+            const penRight = Math.abs(box.maxX - pos.x);
+            const penTop = Math.abs(pos.z - box.minZ);
+            const penBottom = Math.abs(box.maxZ - pos.z);
+            const minPen = Math.min(penLeft, penRight, penTop, penBottom);
+            if (minPen === penLeft) pos.x = box.minX - radius;
+            else if (minPen === penRight) pos.x = box.maxX + radius;
+            else if (minPen === penTop) pos.z = box.minZ - radius;
+            else pos.z = box.maxZ + radius;
+          }
+        }
+      }
+    }
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.1, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+
+      // Smooth hinged door rotation animation
+      if (doorPivot) {
+        const diff = targetDoorAngle - doorPivot.rotation.y;
+        if (Math.abs(diff) > 0.002) {
+          doorPivot.rotation.y += diff * Math.min(1, dt * 6.5);
+        } else {
+          doorPivot.rotation.y = targetDoorAngle;
+        }
+      }
+
+      // Smooth laptop zoom-in before opening OS
+      if (isZoomingLaptop) {
+        laptopZoomProgress = Math.min(1, laptopZoomProgress + dt * 1.45);
+        const ease = laptopZoomProgress * laptopZoomProgress * (3 - 2 * laptopZoomProgress);
+        camera.position.lerpVectors(laptopZoomStartPos, laptopZoomTargetPos, ease);
+        yaw = laptopZoomStartYaw + (laptopZoomTargetYaw - laptopZoomStartYaw) * ease;
+        pitch = laptopZoomStartPitch + (laptopZoomTargetPitch - laptopZoomStartPitch) * ease;
+        applyCameraRotation();
+        if (laptopZoomProgress >= 1) {
+          openOsGame();
+        }
+      }
+
+      // Stepped ~12fps updates for retro animation feel
+      animAccum += dt;
+      while (animAccum >= RETRO_STEP) {
+        animAccum -= RETRO_STEP;
+        const stepDt = RETRO_STEP;
+
+        if (!isOptionsOpen) {
+          if (gameState === STATE.TITLE || gameState === STATE.TRANSITION_TO_BED) {
+            camera.position.set(-0.35, 1.32, 1.65);
+            yaw = -0.05;
+            pitch = -0.06;
+            applyCameraRotation();
+
+            titleFlickerTimer -= stepDt;
+            if (titleFlickerTimer <= 0) {
+              titleLightOn = !titleLightOn;
+              titleLight.intensity = titleLightOn ? 2.15 : 0;
+              titleBulbMat.color.setHex(titleLightOn ? 0xe8e2ad : 0x11110d);
+              setBulbBuzz(titleLightOn && gameState === STATE.TITLE);
+              titleFlickerTimer = titleLightOn
+                ? (0.2 + Math.random() * 0.7)
+                : (1.1 + Math.random() * 2.4);
+            }
+          } else if (gameState === STATE.WAKEUP) {
+            updateWakeupStepped(stepDt);
+          } else if (gameState === STATE.DOOR_EVENT) {
+            updateDoorEventStepped(stepDt);
+          } else if (gameState === STATE.MOTHER_REVEAL) {
+            updateMotherRevealStepped(stepDt);
+          }
+        }
+      }
+
+      // Smooth exploration movement (paused when OPTIONS is open)
+      if (gameState === STATE.EXPLORE && !isOptionsOpen) {
+        exploreTime += dt;
+
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        let moveZ = (keys['KeyW'] || keys['ArrowUp'] ? 1 : 0) - (keys['KeyS'] || keys['ArrowDown'] ? 1 : 0) - joystickVec.y;
+        let moveX = (keys['KeyD'] || keys['ArrowRight'] ? 1 : 0) - (keys['KeyA'] || keys['ArrowLeft'] ? 1 : 0) + joystickVec.x;
+
+        const move = new THREE.Vector3()
+          .addScaledVector(forward, moveZ)
+          .addScaledVector(right, moveX);
+
+        if (move.lengthSq() > 0.001) {
+          move.normalize().multiplyScalar(1.65 * dt);
+          camera.position.x += move.x;
+          camera.position.z += move.z;
+          resolveCollisions(camera.position, 0.24);
+          footstepTimer += dt;
+          if (footstepTimer > 0.52) {
+            footstepTimer = 0;
+            playFootstep();
+          }
+        }
+
+        updateInteractableTarget();
+      }
+
+      // Render active scene
+      const activeScene = (gameState === STATE.TITLE || gameState === STATE.TRANSITION_TO_BED)
+        ? titleScene
+        : (currentSceneMode === 'living' ? livingScene : bedroomScene);
+      renderer.render(activeScene, camera);
+    }
+
+    // Boot
+    window.onload = () => {
+      crtScanlines.style.display = settings.scanlines ? 'block' : 'none';
+      applyBrightness();
+      buildTitleScene();
+      buildBedroomScene();
+      buildLivingScene();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
