@@ -60,6 +60,39 @@ const db = firebaseApp
   : null;
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'nova-school-platform';
 
+const API_TOKEN_KEY = 'nova_api_token';
+const getApiToken = () => {
+  try { return localStorage.getItem(API_TOKEN_KEY) || ''; } catch { return ''; }
+};
+const setApiToken = (token) => {
+  try {
+    if (token) localStorage.setItem(API_TOKEN_KEY, token);
+    else localStorage.removeItem(API_TOKEN_KEY);
+  } catch {}
+};
+const apiRequest = async (path, options = {}) => {
+  const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+  const token = getApiToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(path, { ...options, headers });
+  let body = null;
+  try { body = await response.json(); } catch {}
+  if (!response.ok) throw new Error(body?.error || `API request failed: ${response.status}`);
+  return body;
+};
+const apiUserToLocal = (u) => ({
+  id: u.id,
+  school: u.schoolName || u.school || '',
+  grade: u.grade ? `${u.grade}年`.replace('1年年','1年').replace('2年年','2年').replace('3年年','3年') : '',
+  className: u.className || '',
+  attendanceNumber: Number(u.attendanceNo || u.attendanceNumber || 0),
+  lastName: u.lastName || '',
+  firstName: u.firstName || '',
+  roles: Array.from(new Set([u.role, ...(u.adminRoles || [])].filter(Boolean))),
+  avatarText: (u.lastName || u.displayName || 'N').slice(0, 1),
+  icon: u.icon || '',
+});
+
 // ==========================================
 // 初期データ・定数定義
 // ==========================================
@@ -677,10 +710,59 @@ function App() {
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [messageInput, setMessageInput] = useState('');
   const [friendRequests, setFriendRequests] = useState(savedState?.friendRequests || INITIAL_FRIEND_REQUESTS);
+  const [friendSearchResults, setFriendSearchResults] = useState([]);
+  const [friendDataReady, setFriendDataReady] = useState(false);
   const [friendSearchQuery, setFriendSearchQuery] = useState('');
   const [showCreateGroupModal, setShowCreateGroupModal] = useState(false);
   const [newGroupName, setNewGroupName] = useState('');
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState([]);
+
+  // 実サーバーのフレンド情報を取得。旧ローカル表示はAPI障害時のフォールバックとして残す。
+  useEffect(() => {
+    let cancelled = false;
+    const token = getApiToken();
+    if (!token) return undefined;
+    const loadFriendData = async () => {
+      try {
+        const data = await apiRequest('/api/friend-requests');
+        if (cancelled) return;
+        const incoming = (data.incoming || []).map((x) => ({
+          id: x.id,
+          fromUserId: x.from,
+          toUserId: x.to,
+          name: x.user?.displayName || 'ユーザー',
+          gradeClass: `${x.user?.grade ? x.user.grade + '年' : ''}${x.user?.className || ''}`,
+          school: x.user?.schoolName || '',
+        }));
+        setFriendRequests(incoming);
+        setFriendDataReady(true);
+      } catch {
+        if (!cancelled) setFriendDataReady(false);
+      }
+    };
+    loadFriendData();
+    const timer = setInterval(loadFriendData, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [currentUser.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const token = getApiToken();
+    if (!token) {
+      setFriendSearchResults([]);
+      return undefined;
+    }
+    const q = friendSearchQuery.trim();
+    const timer = setTimeout(async () => {
+      try {
+        const data = await apiRequest(`/api/users/search?q=${encodeURIComponent(q)}`);
+        if (!cancelled) setFriendSearchResults(Array.isArray(data) ? data : []);
+      } catch {
+        if (!cancelled) setFriendSearchResults([]);
+      }
+    }, 180);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [friendSearchQuery, currentUser.id]);
   const chatEndRef = React.useRef(null);
 
   // WebRTC 通話
@@ -1006,83 +1088,111 @@ function App() {
   }, [friendRequests, currentUser]);
 
   // ログイン処理
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     try {
-    const num = Number(loginAttendanceNumber);
-    if (!num || !loginPassword.trim()) {
-      showToast('出席番号とパスワードを入力してください', 'error');
-      return;
-    }
+      const num = Number(loginAttendanceNumber);
+      if (!num || !loginPassword.trim()) {
+        showToast('出席番号とパスワードを入力してください', 'error');
+        return;
+      }
 
-    const matchedMember = classmates.find(
-      (m) =>
-        Number(m.number) === num &&
-        m.status === 'active' &&
-        (m.school || '山村学園高校') === loginSchool &&
-        (m.grade || '1年') === loginGrade &&
-        (m.className || '5組') === loginClassName
-    );
+      // 本番APIを優先。成功したセッションでフレンド・トーク等のサーバーデータを利用する。
+      try {
+        const data = await apiRequest('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            schoolName: loginSchool,
+            lastName: '',
+            firstName: '',
+            password: loginPassword.trim(),
+          }),
+        });
+        if (data?.token && data?.user) {
+          setApiToken(data.token);
+          const apiUser = apiUserToLocal(data.user);
+          if (apiUser.lastName && apiUser.firstName) {
+            setCurrentUser({ ...apiUser, password: loginPassword.trim() });
+            setIsAuthenticated(true);
+            setLoginPassword('');
+            setActiveTab('home');
+            showToast(`${apiUser.lastName} ${apiUser.firstName}さんとしてログインしました`);
+            return;
+          }
+        }
+      } catch {
+        // 既存のローカル互換ログインへフォールバック
+      }
 
-    const isTaniriLogin =
-      loginSchool === '山村学園高校' &&
-      loginGrade === SUPER_ADMIN_CREDENTIALS.grade &&
-      loginClassName === SUPER_ADMIN_CREDENTIALS.className &&
-      num === SUPER_ADMIN_CREDENTIALS.attendanceNumber &&
-      SUPER_ADMIN_CREDENTIALS.passwords.includes(loginPassword.trim());
+      const matchedMember = classmates.find(
+        (m) =>
+          Number(m.number) === num &&
+          m.status === 'active' &&
+          (m.school || '山村学園高校') === loginSchool &&
+          (m.grade || '1年') === loginGrade &&
+          (m.className || '5組') === loginClassName
+      );
 
-    if (isTaniriLogin) {
-      const superUser = {
-        ...INITIAL_USER,
-        password: loginPassword.trim(),
-        roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
-      };
-      setCurrentUser(superUser);
-      setIsAuthenticated(true);
-      setLoginPassword('');
-      showToast('SUPER_ADMIN（1年5組 25番 谷利 優樹）としてログインしました');
-      return;
-    }
+      const isTaniriLogin =
+        loginSchool === '山村学園高校' &&
+        loginGrade === SUPER_ADMIN_CREDENTIALS.grade &&
+        loginClassName === SUPER_ADMIN_CREDENTIALS.className &&
+        num === SUPER_ADMIN_CREDENTIALS.attendanceNumber &&
+        SUPER_ADMIN_CREDENTIALS.passwords.includes(loginPassword.trim());
 
-    if (matchedMember && (!matchedMember.password || matchedMember.password === loginPassword.trim())) {
-      const [lastName, ...rest] = matchedMember.name.split(/\s+/);
-      const firstName = rest.join(' ') || '';
-      const nextRoles = isSuperAdminAccount({
-        attendanceNumber: matchedMember.number,
-        grade: matchedMember.grade || loginGrade,
-        className: matchedMember.className || loginClassName,
-        lastName,
-        firstName,
-      })
-        ? Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(matchedMember.roles || [])]))
-        : matchedMember.roles || [];
+      if (isTaniriLogin) {
+        const superUser = {
+          ...INITIAL_USER,
+          password: loginPassword.trim(),
+          roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
+        };
+        setCurrentUser(superUser);
+        setIsAuthenticated(true);
+        setLoginPassword('');
+        showToast('SUPER_ADMIN（1年5組 25番 谷利 優樹）としてログインしました');
+        return;
+      }
 
-      setCurrentUser({
-        id: matchedMember.id,
-        school: matchedMember.school || loginSchool,
-        grade: matchedMember.grade || loginGrade,
-        className: matchedMember.className || loginClassName,
-        attendanceNumber: matchedMember.number,
-        lastName: lastName || matchedMember.name,
-        firstName,
-        password: loginPassword.trim(),
-        roles: nextRoles,
-        avatarText: (lastName || matchedMember.name).slice(0, 1),
-      });
-      setIsAuthenticated(true);
-      setLoginPassword('');
-      setActiveTab('home');      showToast(`${matchedMember.name}さんとしてログインしました`);      return;
-    }
+      if (matchedMember && (!matchedMember.password || matchedMember.password === loginPassword.trim())) {
+        const [lastName, ...rest] = matchedMember.name.split(/\s+/);
+        const firstName = rest.join(' ') || '';
+        const nextRoles = isSuperAdminAccount({
+          attendanceNumber: matchedMember.number,
+          grade: matchedMember.grade || loginGrade,
+          className: matchedMember.className || loginClassName,
+          lastName,
+          firstName,
+        })
+          ? Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(matchedMember.roles || [])]))
+          : matchedMember.roles || [];
 
-    showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
+        setCurrentUser({
+          id: matchedMember.id,
+          school: matchedMember.school || loginSchool,
+          grade: matchedMember.grade || loginGrade,
+          className: matchedMember.className || loginClassName,
+          attendanceNumber: matchedMember.number,
+          lastName: lastName || matchedMember.name,
+          firstName,
+          password: loginPassword.trim(),
+          roles: nextRoles,
+          avatarText: (lastName || matchedMember.name).slice(0, 1),
+        });
+        setIsAuthenticated(true);
+        setLoginPassword('');
+        setActiveTab('home');
+        showToast(`${matchedMember.name}さんとしてログインしました`);
+        return;
+      }
+
+      showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
     } catch (error) {
       console.error('NOVA_LOGIN_ERROR', error);
       showToast('ログイン処理でエラーが発生しました。画面を再読み込みしてください。', 'error');
     }
   };
-
   // 新規登録処理
-  const handleRegisterSubmit = (e) => {
+  const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     const num = Number(regAttendanceNumber);
     if (!regLastName.trim() || !regFirstName.trim() || !num || !regPassword.trim()) {
@@ -1094,6 +1204,40 @@ function App() {
       return;
     }
 
+    // 本番APIへ登録し、発行された認証トークンを保持する。
+    try {
+      const data = await apiRequest('/api/register', {
+        method: 'POST',
+        body: JSON.stringify({
+          schoolName: regSchool,
+          grade: String(regGrade).replace('年', ''),
+          className: regClassName,
+          attendanceNo: String(num),
+          lastName: regLastName.trim(),
+          firstName: regFirstName.trim(),
+          password: regPassword.trim(),
+          legalConsent: true,
+          legalVersion: '1.0',
+        }),
+      });
+      if (data?.token && data?.user) {
+        setApiToken(data.token);
+        const apiUser = apiUserToLocal(data.user);
+        setCurrentUser({ ...apiUser, password: regPassword.trim() });
+        setIsAuthenticated(true);
+        setRegPassword('');
+        setActiveTab('home');
+        showToast(`${apiUser.lastName} ${apiUser.firstName}さんを登録しました`);
+        return;
+      }
+    } catch (error) {
+      // 既存のローカル互換登録へフォールバック
+      if (!/already|すでに|duplicate|存在/i.test(error.message || '')) {
+        showToast(error.message || 'サーバー登録に失敗しました。', 'error');
+        return;
+      }
+    }
+
     const fullName = `${regLastName.trim()} ${regFirstName.trim()}`;
     const isTaniriReg = isSuperAdminAccount({
       attendanceNumber: num,
@@ -1102,24 +1246,8 @@ function App() {
       lastName: regLastName,
       firstName: regFirstName,
     });
-
-    const duplicate = classmates.find(
-      (m) =>
-        Number(m.number) === num &&
-        m.status === 'active' &&
-        (m.school || '山村学園高校') === regSchool &&
-        (m.grade || '1年') === regGrade &&
-        (m.className || '5組') === regClassName &&
-        !isTaniriReg
-    );
-    if (duplicate) {
-      showToast(`${regGrade}${regClassName} ${num}番はすでに登録されています`, 'error');
-      return;
-    }
-
     const assignedRoles = isTaniriReg ? ['SUPER_ADMIN', 'CLASS_ADMIN'] : [];
     const newUserId = isTaniriReg ? 'u-1' : `u-${Date.now()}`;
-
     const newUserObj = {
       id: newUserId,
       school: regSchool,
@@ -1132,38 +1260,16 @@ function App() {
       roles: assignedRoles,
       avatarText: regLastName.trim().slice(0, 1),
     };
-
-    setClassmates((prev) => {
-      const filtered = prev.filter(
-        (m) => !(isTaniriReg && (m.id === 'u-1' || Number(m.number) === 25))
-      );
-      return [
-        ...filtered,
-        {
-          id: newUserId,
-          school: regSchool,
-          grade: regGrade,
-          className: regClassName,
-          number: num,
-          name: fullName,
-          password: regPassword.trim(),
-          roles: assignedRoles,
-          status: 'active',
-        },
-      ].sort((a, b) => a.number - b.number);
-    });
-
+    setClassmates((prev) => [
+      ...prev,
+      { id: newUserId, school: regSchool, grade: regGrade, className: regClassName, number: num, name: fullName, password: regPassword.trim(), roles: assignedRoles, status: 'active' },
+    ]);
     setCurrentUser(newUserObj);
     setIsAuthenticated(true);
     setRegPassword('');
     setActiveTab('home');
-    showToast(
-      isTaniriReg
-        ? 'SUPER_ADMINとして1年5組25番 谷利 優樹を登録・ログインしました'
-        : `${fullName}さんを登録しました`
-    );
+    showToast(`${fullName}さんを登録しました`);
   };
-
   // 課題の完了切替
   const toggleTask = (taskId) => {
     setTasks((prev) =>
@@ -1351,35 +1457,36 @@ function App() {
     showToast(`グループ「${newRoom.name}」を作成しました`);
   };
 
-  // フレンド申請処理
-  const handleFriendRequestAction = (reqId, accept) => {
+  // フレンド申請の承認・拒否
+  const handleFriendRequestAction = async (reqId, accept) => {
     const req = friendRequests.find((r) => r.id === reqId);
-    setFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
-    if (accept && req) {
-      const school = getSchoolKey(currentUser.school);
-      const newFriendRoom = {
-        id: `room-friend-${req.fromUserId || Date.now()}-${currentUser.id}`,
-        category: 'friend',
-        school,
-        memberIds: [currentUser.id, req.fromUserId].filter(Boolean),
-        name: req.name,
-        subtitle: `${req.gradeClass} • 友達`,
-        unread: 0,
-        messages: [
-          {
-            id: `welcome-${Date.now()}`,
-            sender: 'Nova システム',
-            role: 'STUDENT',
-            text: `${req.name}さんと友達になりました。`,
-            time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-            isMe: false,
-          },
-        ],
-      };
-      setRooms((prev) => [...prev, newFriendRoom]);
-      showToast(`${req.name}さんのフレンド申請を承認しました`);
-    } else {
-      showToast('フレンド申請を拒否しました');
+    if (!req) return;
+    if (!getApiToken()) {
+      showToast('サーバーに接続できていないため、フレンド申請を処理できません', 'error');
+      return;
+    }
+    try {
+      await apiRequest(`/api/friend-requests/${encodeURIComponent(reqId)}/${accept ? 'accept' : 'reject'}`, { method: 'POST' });
+      setFriendRequests((prev) => prev.filter((r) => r.id !== reqId));
+      if (accept) {
+        const school = getSchoolKey(currentUser.school);
+        const newFriendRoom = {
+          id: `room-friend-${req.fromUserId || Date.now()}-${currentUser.id}`,
+          category: 'friend',
+          school,
+          memberIds: [currentUser.id, req.fromUserId].filter(Boolean),
+          name: req.name,
+          subtitle: `${req.gradeClass} • 友達`,
+          unread: 0,
+          messages: [],
+        };
+        setRooms((prev) => prev.some((r) => r.id === newFriendRoom.id) ? prev : [...prev, newFriendRoom]);
+        showToast(`${req.name}さんのフレンド申請を承認しました`);
+      } else {
+        showToast('フレンド申請を拒否しました');
+      }
+    } catch (error) {
+      showToast(error.message || 'フレンド申請の処理に失敗しました', 'error');
     }
   };
 
@@ -2583,13 +2690,10 @@ function App() {
                           </div>
                         </button>
                       ))}
-                    {schoolMembers
-                      .filter(
-                        (m) =>
-                          m.id !== currentUser.id &&
-                          (friendSearchQuery.trim() === '' ||
-                            m.name.includes(friendSearchQuery.trim())) &&
-                          !visibleRooms.some((r) => r.category === 'friend' && r.name === m.name)
+                    {friendSearchResults
+                      .filter((m) =>
+                        m.id !== currentUser.id &&
+                        !visibleRooms.some((r) => r.category === 'friend' && r.memberIds?.includes(m.id))
                       )
                       .map((candidate) => (
                         <div
@@ -2607,23 +2711,22 @@ function App() {
                           </div>
                           <button
                             type="button"
-                            onClick={() => {
-                              const school = getSchoolKey(currentUser.school);
-                              const newRoom = {
-                                id: `room-friend-${candidate.id}-${currentUser.id}`,
-                                category: 'friend',
-                                school,
-                                memberIds: [currentUser.id, candidate.id],
-                                name: candidate.name,
-                                subtitle: `${candidate.grade || '1年'}${candidate.className || '5組'} • 友達`,
-                                unread: 0,
-                                messages: [],
-                              };
-                              setRooms((prev) => [...prev, newRoom]);
-                              setActiveRoomId(newRoom.id);
-                              setMobileChatOpen(true);
-                              setFriendSearchQuery('');
-                              showToast(`${candidate.name}さんを友達に追加しました`);
+                            onClick={async () => {
+                              if (!getApiToken()) {
+                                showToast('サーバーに接続できていないため、フレンド申請を送れません', 'error');
+                                return;
+                              }
+                              try {
+                                const result = await apiRequest(`/api/friends/${encodeURIComponent(candidate.id)}`, { method: 'POST' });
+                                if (result?.pending) {
+                                  showToast(`${candidate.name}さんにフレンド申請を送りました`);
+                                } else if (result?.accepted) {
+                                  showToast(`${candidate.name}さんと友達になりました`);
+                                }
+                                setFriendSearchResults((prev) => prev.filter((m) => m.id !== candidate.id));
+                              } catch (error) {
+                                showToast(error.message || 'フレンド申請に失敗しました', 'error');
+                              }
                             }}
                             className="px-2.5 py-1 rounded-lg bg-[#D4AF37] text-[#080B12] text-[10px] font-semibold shrink-0"
                           >
