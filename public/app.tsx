@@ -357,6 +357,15 @@ const GAME_CATALOG = [
     status: 'available',
     path: '/games/glitch-human-disorder.html',
   },
+  {
+    id: 'windows-11-horror',
+    title: 'Windows 11',
+    subtitle: 'FAKE OS HORROR',
+    genre: 'OSホラー',
+    description: 'Windows 11を思わせるデスクトップの中で、少しずつ異常が侵食していくFakeOSホラー。',
+    status: 'available',
+    path: '/games/windows_11_os.html',
+  },
   // 次回アップデートでここへ新しいゲームを追加
 ];
 
