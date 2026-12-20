@@ -6,6 +6,7 @@ import {
   doc,
   setDoc,
   onSnapshot,
+  increment,
   setLogLevel,
 } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js';
 import {
@@ -356,6 +357,7 @@ const GAME_CATALOG = [
     description: '日常の中に混ざる違和感を追い、少しずつ世界の正体に近づいていく。',
     status: 'available',
     path: '/games/glitch-human-disorder.html',
+    preview: '/games/glitch-human-disorder.html',
   },
   {
     id: 'windows-11-horror',
@@ -365,6 +367,7 @@ const GAME_CATALOG = [
     description: 'Windows 11を思わせるデスクトップの中で、少しずつ異常が侵食していくFakeOSホラー。',
     status: 'available',
     path: '/games/windows_11_os.html',
+    preview: '/games/windows_11_os.html',
   },
   {
     id: 'broken-throat-action',
@@ -374,6 +377,7 @@ const GAME_CATALOG = [
     description: '複数の難易度とステージを攻略する2Dアクションゲーム。',
     status: 'available',
     path: '/games/broken-throat-action.html',
+    preview: '/games/broken-throat-action.html',
   },
 
   // 次回アップデートでここへ新しいゲームを追加
@@ -491,6 +495,61 @@ function App() {
     });
     return () => unsubscribe();
   }, []);
+
+  // ゲームのプレイ回数（Firebase Firestoreで全ユーザー共有）
+  const [gamePlayCounts, setGamePlayCounts] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('nova_game_play_counts') || '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  useEffect(() => {
+    const unsubscribers = GAME_CATALOG.map((game) => {
+      if (!db) return null;
+      return onSnapshot(
+        doc(db, 'game_stats', game.id),
+        (snap) => {
+          const plays = Number(snap.data()?.plays || 0);
+          setGamePlayCounts((prev) => ({ ...prev, [game.id]: plays }));
+        },
+        () => {}
+      );
+    }).filter(Boolean);
+
+    return () => unsubscribers.forEach((unsubscribe) => unsubscribe());
+  }, []);
+
+  const launchGame = async (game) => {
+    if (game.status !== 'available') {
+      showToast('このゲームは近日公開です');
+      return;
+    }
+
+    // 先に画面上の数字を更新し、通信失敗時もローカル表示を維持
+    setGamePlayCounts((prev) => {
+      const next = { ...prev, [game.id]: Number(prev[game.id] || 0) + 1 };
+      try {
+        localStorage.setItem('nova_game_play_counts', JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    if (db) {
+      try {
+        await setDoc(
+          doc(db, 'game_stats', game.id),
+          { plays: increment(1), updatedAt: new Date().toISOString() },
+          { merge: true }
+        );
+      } catch {
+        // Firestore書き込み不可時はローカルカウントを使用
+      }
+    }
+
+    window.location.href = game.path;
+  };
 
   // 現在時刻
   const [now, setNow] = useState(new Date());
@@ -3296,20 +3355,31 @@ function App() {
                     key={game.id}
                     className="group rounded-2xl bg-white/[0.025] border border-white/[0.08] overflow-hidden hover:border-[#D4AF37]/35 transition"
                   >
-                    <div className="aspect-[16/9] bg-gradient-to-br from-[#151C2C] via-[#0A0E17] to-black flex items-end p-5">
-                      <div>
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]">
-                            {game.genre}
-                          </span>
-                          {game.status === 'available' && (
-                            <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">
-                              PLAY
+                    <div className="relative aspect-[16/9] bg-black overflow-hidden border-b border-white/[0.06]">
+                      <iframe
+                        src={game.preview || game.path}
+                        title={`${game.title} preview`}
+                        loading="lazy"
+                        tabIndex={-1}
+                        className="absolute inset-0 w-full h-full border-0 pointer-events-none"
+                        sandbox="allow-scripts allow-same-origin"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/10 pointer-events-none" />
+                      <div className="absolute left-4 right-4 bottom-3 flex items-end justify-between gap-3 pointer-events-none">
+                        <div>
+                          <div className="flex items-center gap-2 mb-1.5">
+                            <span className="text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]">
+                              {game.genre}
                             </span>
-                          )}
+                            {game.status === 'available' && (
+                              <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">
+                                PLAY
+                              </span>
+                            )}
+                          </div>
+                          <h3 className="text-xl font-semibold tracking-wide text-[#F5F5F0]">{game.title}</h3>
+                          <p className="text-[11px] tracking-[0.22em] text-slate-300 mt-1">{game.subtitle}</p>
                         </div>
-                        <h3 className="text-xl font-semibold tracking-wide text-[#F5F5F0]">{game.title}</h3>
-                        <p className="text-[11px] tracking-[0.22em] text-slate-400 mt-1">{game.subtitle}</p>
                       </div>
                     </div>
 
@@ -3317,15 +3387,15 @@ function App() {
                       <p className="text-xs text-slate-400 leading-relaxed min-h-[2.5rem]">
                         {game.description}
                       </p>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span>プレイ回数</span>
+                        <span className="font-mono text-slate-300">
+                          {Number(gamePlayCounts[game.id] || 0).toLocaleString('ja-JP')} 回
+                        </span>
+                      </div>
                       <button
                         type="button"
-                        onClick={() => {
-                          if (game.status !== 'available') {
-                            showToast('このゲームは近日公開です');
-                            return;
-                          }
-                          window.location.href = game.path;
-                        }}
+                        onClick={() => launchGame(game)}
                         className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold hover:bg-[#e5c149] transition"
                       >
                         {game.status === 'available' ? 'ゲームを起動' : '近日公開'}
