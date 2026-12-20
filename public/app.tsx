@@ -500,9 +500,16 @@ function App() {
     return currentUser.roles || [];
   }, [currentUser.roles]);
 
-  const isAnyAdmin = effectiveRoles.length > 0;
-  const isSuperAdmin = effectiveRoles.includes('SUPER_ADMIN');
-  const isClassAdmin = effectiveRoles.includes('CLASS_ADMIN') || isSuperAdmin;
+  // STUDENT は通常アカウントの標準ロールであり、管理者権限として扱わない。
+  // 管理者コントロールパネルや管理者向け操作は、実際の管理者ロールだけで判定する。
+  const ADMIN_ROLES = ['SUPER_ADMIN', 'SCHOOL_ADMIN', 'GRADE_ADMIN', 'CLASS_ADMIN'];
+  const adminRolesOnly = useMemo(
+    () => effectiveRoles.filter((role) => ADMIN_ROLES.includes(role)),
+    [effectiveRoles]
+  );
+  const isAnyAdmin = adminRolesOnly.length > 0;
+  const isSuperAdmin = adminRolesOnly.includes('SUPER_ADMIN');
+  const isClassAdmin = adminRolesOnly.includes('CLASS_ADMIN') || isSuperAdmin;
 
   // 旧セッションでも、既存の認証情報がサーバーに存在すればAPIセッションを自動復旧する。
   useEffect(() => {
