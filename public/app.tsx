@@ -747,6 +747,42 @@ function App() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!getApiToken()) return undefined;
+    const loadFriends = async () => {
+      try {
+        const data = await apiRequest('/api/friends');
+        if (cancelled) return;
+        const school = getSchoolKey(currentUser.school);
+        const nextRooms = (Array.isArray(data) ? data : []).map((u) => ({
+          id: `room-friend-${u.id}-${currentUser.id}`,
+          category: 'friend',
+          school,
+          memberIds: [currentUser.id, u.id],
+          name: u.displayName || [u.lastName, u.firstName].filter(Boolean).join(' '),
+          subtitle: `${u.grade ? u.grade + '年' : ''}${u.className || ''} • 友達`,
+          unread: 0,
+          messages: [],
+        }));
+        setRooms((prev) => {
+          const nonFriendRooms = prev.filter((r) => r.category !== 'friend');
+          const existingFriends = prev.filter((r) => r.category === 'friend');
+          const merged = [...nextRooms, ...existingFriends.filter((r) => nextRooms.some((n) => n.id === r.id))];
+          const seen = new Set();
+          return [...nonFriendRooms, ...merged].filter((r) => {
+            if (seen.has(r.id)) return false;
+            seen.add(r.id);
+            return true;
+          });
+        });
+      } catch {}
+    };
+    loadFriends();
+    const timer = setInterval(loadFriends, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [currentUser.id, currentUser.school]);
+
+  useEffect(() => {
+    let cancelled = false;
     const token = getApiToken();
     if (!token) {
       setFriendSearchResults([]);
@@ -756,7 +792,13 @@ function App() {
     const timer = setTimeout(async () => {
       try {
         const data = await apiRequest(`/api/users/search?q=${encodeURIComponent(q)}`);
-        if (!cancelled) setFriendSearchResults(Array.isArray(data) ? data : []);
+        if (!cancelled) {
+          setFriendSearchResults((Array.isArray(data) ? data : []).map((u) => ({
+            ...u,
+            name: u.displayName || [u.lastName, u.firstName].filter(Boolean).join(' '),
+            number: Number(u.attendanceNo || 0),
+          })));
+        }
       } catch {
         if (!cancelled) setFriendSearchResults([]);
       }
