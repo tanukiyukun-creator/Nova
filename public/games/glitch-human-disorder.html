@@ -139,8 +139,10 @@
     #eyelid-bottom { bottom: 0; }
 
     /* Fullscreen control */
-    #fullscreen-btn { position:fixed; top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right)); z-index:100; padding:9px 12px; border:1px solid rgba(201,197,178,.42); border-radius:7px; background:rgba(5,7,4,.72); color:#d6d2be; font:12px "Courier New",monospace; letter-spacing:.08em; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); cursor:pointer; }
-    #fullscreen-btn:hover,#fullscreen-btn:active { background:rgba(30,32,22,.9); border-color:rgba(214,210,190,.72); }
+    #game-nav-controls { position:fixed; top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right)); z-index:100; display:flex; gap:8px; }
+    #fullscreen-btn, #back-btn { position:relative; z-index:100; padding:9px 12px; border:1px solid rgba(201,197,178,.42); border-radius:7px; background:rgba(5,7,4,.72); color:#d6d2be; font:12px "Courier New",monospace; letter-spacing:.08em; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); cursor:pointer; }
+    #fullscreen-btn:hover,#fullscreen-btn:active,#back-btn:hover,#back-btn:active { background:rgba(30,32,22,.9); border-color:rgba(214,210,190,.72); }
+    #back-btn { padding:9px 12px; border:1px solid rgba(201,197,178,.42); border-radius:7px; background:rgba(5,7,4,.72); color:#d6d2be; font:12px "Courier New",monospace; letter-spacing:.08em; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); cursor:pointer; }
 
     /* Minimalist Title Screen UI floating subtly over dark apartment */
     #title-ui {
@@ -859,7 +861,10 @@
   <!-- Fade Curtain -->
   <div id="fade-overlay"></div>
 
-  <button id="fullscreen-btn" type="button" aria-label="全画面表示">⛶ 全画面</button>
+  <div id="game-nav-controls">
+    <button id="back-btn" type="button" aria-label="Novaに戻る">← 戻る</button>
+    <button id="fullscreen-btn" type="button" aria-label="全画面表示">⛶ 全画面</button>
+  </div>
 
   <!-- Scene 1: Title Screen UI -->
   <div id="title-ui">
@@ -988,6 +993,12 @@
       fullscreenBtn.textContent = document.fullscreenElement ? '⛶ 全画面解除' : '⛶ 全画面';
     }
     fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.getElementById('back-btn').addEventListener('click', () => {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {});
+      }
+      window.location.href = '/';
+    });
     document.addEventListener('fullscreenchange', () => {
       fullscreenBtn.textContent = document.fullscreenElement ? '⛶ 全画面解除' : '⛶ 全画面';
     });
