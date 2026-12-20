@@ -3218,21 +3218,25 @@ function App() {
         )}
 
         {activeTab === 'games' && (
-          <div className="space-y-6">
-            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-6 sm:p-8 shadow-xl">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-10 h-10 rounded-xl bg-[#C5A059]/10 border border-[#D4AF37]/25 flex items-center justify-center">
+          <div className="space-y-4">
+            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-xl">
+              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-[#C5A059]/10 border border-[#D4AF37]/25 flex items-center justify-center">
                   <Gamepad2 className="w-5 h-5 text-[#D4AF37]" />
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold text-[#F5F5F0]">ゲーム</h2>
-                  <p className="text-xs text-slate-400">Novaで遊べるゲーム</p>
+                  <p className="text-xs text-slate-400">GLITCH — HUMAN DISORDER</p>
                 </div>
               </div>
-              <div className="mt-6 rounded-xl border border-dashed border-white/[0.1] bg-white/[0.02] p-8 text-center">
-                <Gamepad2 className="w-8 h-8 mx-auto text-slate-500 mb-3" />
-                <p className="text-sm text-slate-300">現在プレイできるゲームはありません</p>
-                <p className="text-xs text-slate-500 mt-1">ゲームが追加されると、ここからプレイできます。</p>
+              <div className="bg-black w-full h-[calc(100vh-12rem)] min-h-[620px]">
+                <iframe
+                  title="GLITCH — HUMAN DISORDER"
+                  src="/games/glitch-human-disorder.html"
+                  className="w-full h-full border-0"
+                  allow="autoplay; fullscreen; pointer-lock"
+                  allowFullScreen
+                />
               </div>
             </section>
           </div>
