@@ -830,25 +830,97 @@ button:active,.btn:active{transform:scale(.98)}
 .nova-talk-chat{display:flex!important;min-width:0}
 @media(max-width:767px){
  /* Nova Talk responsive layout: PC + iPad landscape use two panes; portrait/tablet uses list -> chat */
-.nova-talk-shell{display:flex}
-.nova-talk-list{display:flex!important;min-width:0;width:100%}
-.nova-talk-chat{display:none!important;min-width:0}
-.nova-talk-shell.chat-open .nova-talk-list{display:none!important}
-.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important;width:100%}
-
-@media (min-width:1024px){
- .nova-talk-shell{display:grid;grid-template-columns:300px minmax(0,1fr)}
- .nova-talk-list,.nova-talk-chat{display:flex!important;width:auto}
- .nova-talk-shell.chat-open .nova-talk-list,.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important}
+/* ===== Nova Talk responsive layout (final) ===== */
+.nova-talk-shell{
+  display:grid;
+  grid-template-columns:300px minmax(0,1fr);
+  width:100%;
+  height:560px;
+  min-height:420px;
+  max-height:calc(100vh - 13rem);
+  overflow:hidden;
 }
-@media (min-width:768px) and (orientation:landscape) and (max-width:1023px){
- .nova-talk-shell{display:grid;grid-template-columns:minmax(250px,34%) minmax(0,1fr)}
- .nova-talk-list,.nova-talk-chat{display:flex!important;width:auto}
- .nova-talk-shell.chat-open .nova-talk-list,.nova-talk-shell.chat-open .nova-talk-chat{display:flex!important}
+.nova-talk-list{
+  display:flex!important;
+  min-width:0;
+  width:auto;
+  min-height:0;
+}
+.nova-talk-chat{
+  display:flex!important;
+  min-width:0;
+  min-height:0;
+  width:auto;
+}
+.nova-talk-empty{
+  display:flex;
+  min-width:0;
+  align-items:center;
+  justify-content:center;
+  color:#7d8593;
+  font-size:13px;
+  border-left:1px solid rgba(255,255,255,.07);
+}
+@media (max-width:1023px){
+  .nova-talk-shell{
+    max-height:none;
+  }
+}
+@media (min-width:768px) and (max-width:1023px) and (orientation:landscape){
+  .nova-talk-shell{
+    grid-template-columns:minmax(260px,34%) minmax(0,1fr);
+    height:calc(100dvh - 170px);
+    min-height:520px;
+  }
 }
 @media (min-width:768px) and (max-width:1023px) and (orientation:portrait){
- .nova-talk-shell:not(.chat-open) .nova-talk-list{display:flex!important;width:100%;border-right:0}
- .nova-talk-shell:not(.chat-open) .nova-talk-chat{display:none!important}
- .nova-talk-shell.chat-open .nova-talk-list{display:none!important}
- .nova-talk-shell.chat-open .nova-talk-chat{display:flex!important;width:100%}
+  .nova-talk-shell{
+    display:block;
+    height:calc(100dvh - 170px);
+    min-height:520px;
+  }
+  .nova-talk-list{
+    width:100%;
+    height:100%;
+    border-right:0;
+  }
+  .nova-talk-shell:not(.chat-open) .nova-talk-chat,
+  .nova-talk-shell:not(.chat-open) .nova-talk-empty{
+    display:none!important;
+  }
+  .nova-talk-shell.chat-open .nova-talk-list{
+    display:none!important;
+  }
+  .nova-talk-shell.chat-open .nova-talk-chat{
+    display:flex!important;
+    width:100%;
+    height:100%;
+  }
+}
+@media (max-width:767px){
+  .nova-talk-shell{
+    display:block;
+    width:calc(100vw - 24px);
+    margin:0 auto;
+    height:calc(100dvh - 150px);
+    min-height:460px;
+    max-height:none;
+  }
+  .nova-talk-list{
+    width:100%;
+    height:100%;
+    border-right:0;
+  }
+  .nova-talk-shell:not(.chat-open) .nova-talk-chat,
+  .nova-talk-shell:not(.chat-open) .nova-talk-empty{
+    display:none!important;
+  }
+  .nova-talk-shell.chat-open .nova-talk-list{
+    display:none!important;
+  }
+  .nova-talk-shell.chat-open .nova-talk-chat{
+    display:flex!important;
+    width:100%;
+    height:100%;
+  }
 }
