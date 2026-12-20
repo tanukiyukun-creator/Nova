@@ -1103,8 +1103,9 @@ function App() {
           method: 'POST',
           body: JSON.stringify({
             schoolName: loginSchool,
-            lastName: '',
-            firstName: '',
+            grade: loginGrade,
+            className: loginClassName,
+            attendanceNo: String(num),
             password: loginPassword.trim(),
           }),
         });
