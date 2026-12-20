@@ -252,8 +252,20 @@
         }
         .icon-jitter { animation: iconJitter 0.25s infinite; }
     </style>
+<style>
+        /* Nova navigation */
+        #nova-game-nav{position:fixed;top:14px;right:14px;z-index:20000;display:flex;gap:8px}
+        #nova-game-nav button{appearance:none;border:1px solid rgba(255,255,255,.16);background:rgba(20,20,24,.72);color:#f3f3f3;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:8px;padding:8px 12px;font:500 13px/1 'Segoe UI','Yu Gothic UI',sans-serif;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+        #nova-game-nav button:hover{background:rgba(45,45,52,.88)}
+        #nova-back{border-color:rgba(96,205,255,.28)}</style>
 </head>
 <body>
+
+    <div id="nova-game-nav" aria-label="Nova navigation">
+        <button id="nova-back" type="button">← Novaに戻る</button>
+        <button id="nova-fullscreen" type="button">⛶ 全画面</button>
+    </div>
+
 
     <div id="brightness-overlay"></div>
     <div id="horror-vignette"></div>
@@ -1431,5 +1443,20 @@
             }
         }
     </script>
+
+<script>
+(() => {
+    document.getElementById('nova-back')?.addEventListener('click', () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+        window.location.href = '/';
+    });
+    document.getElementById('nova-fullscreen')?.addEventListener('click', async () => {
+        try {
+            if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+            else await document.exitFullscreen();
+        } catch (_) {}
+    });
+})();
+</script>
 </body>
 </html>
