@@ -366,6 +366,16 @@ const GAME_CATALOG = [
     status: 'available',
     path: '/games/windows_11_os.html',
   },
+  {
+    id: 'broken-throat-action',
+    title: '割れた喉ちんこのアクション',
+    subtitle: 'ACTION',
+    genre: 'アクション',
+    description: '複数の難易度とステージを攻略する2Dアクションゲーム。',
+    status: 'available',
+    path: '/games/broken-throat-action.html',
+  },
+
   // 次回アップデートでここへ新しいゲームを追加
 ];
 
