@@ -344,6 +344,22 @@ const buildDefaultRoomsForUser = (userLike) => {
 
 const INITIAL_TASKS = [];
 
+// ゲームカタログ
+// 新しいゲームはここに1件追加するだけで「ゲーム」画面へ小出しで追加できます。
+// ゲーム本体は独立したURL/プロジェクトでも動かせる設計です。
+const GAME_CATALOG = [
+  {
+    id: 'glitch-human-disorder',
+    title: 'GLITCH',
+    subtitle: 'HUMAN DISORDER',
+    genre: '心理ホラー',
+    description: '日常の中に混ざる違和感を追い、少しずつ世界の正体に近づいていく。',
+    status: 'available',
+    path: '/games/glitch-human-disorder.html',
+  },
+  // 次回アップデートでここへ新しいゲームを追加
+];
+
 const INITIAL_FRIEND_REQUESTS = [];
 
 const INITIAL_POSTS = [];
@@ -3243,25 +3259,68 @@ function App() {
         )}
 
         {activeTab === 'games' && (
-          <div className="space-y-4">
-            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-xl">
-              <div className="px-5 py-4 border-b border-white/[0.08] flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-[#C5A059]/10 border border-[#D4AF37]/25 flex items-center justify-center">
+          <div className="space-y-5">
+            <section className="rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] p-5 sm:p-6 shadow-xl">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-xl bg-[#C5A059]/10 border border-[#D4AF37]/25 flex items-center justify-center">
                   <Gamepad2 className="w-5 h-5 text-[#D4AF37]" />
                 </div>
                 <div>
                   <h2 className="text-lg font-semibold text-[#F5F5F0]">ゲーム</h2>
-                  <p className="text-xs text-slate-400">GLITCH — HUMAN DISORDER</p>
+                  <p className="text-xs text-slate-400">Nova Game Library</p>
                 </div>
               </div>
-              <div className="bg-black w-full h-[calc(100vh-12rem)] min-h-[620px]">
-                <iframe
-                  title="GLITCH — HUMAN DISORDER"
-                  src="/games/glitch-human-disorder.html"
-                  className="w-full h-full border-0"
-                  allow="autoplay; fullscreen; pointer-lock"
-                  allowFullScreen
-                />
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {GAME_CATALOG.map((game) => (
+                  <article
+                    key={game.id}
+                    className="group rounded-2xl bg-white/[0.025] border border-white/[0.08] overflow-hidden hover:border-[#D4AF37]/35 transition"
+                  >
+                    <div className="aspect-[16/9] bg-gradient-to-br from-[#151C2C] via-[#0A0E17] to-black flex items-end p-5">
+                      <div>
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="text-[10px] uppercase tracking-[0.18em] text-[#D4AF37]">
+                            {game.genre}
+                          </span>
+                          {game.status === 'available' && (
+                            <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-400/20">
+                              PLAY
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-xl font-semibold tracking-wide text-[#F5F5F0]">{game.title}</h3>
+                        <p className="text-[11px] tracking-[0.22em] text-slate-400 mt-1">{game.subtitle}</p>
+                      </div>
+                    </div>
+
+                    <div className="p-4 space-y-3">
+                      <p className="text-xs text-slate-400 leading-relaxed min-h-[2.5rem]">
+                        {game.description}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (game.status !== 'available') {
+                            showToast('このゲームは近日公開です');
+                            return;
+                          }
+                          window.location.href = game.path;
+                        }}
+                        className="w-full py-2.5 rounded-xl bg-[#D4AF37] text-[#07090F] text-xs font-semibold hover:bg-[#e5c149] transition"
+                      >
+                        {game.status === 'available' ? 'ゲームを起動' : '近日公開'}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+
+                <article className="rounded-2xl bg-white/[0.015] border border-dashed border-white/[0.08] flex items-center justify-center min-h-[260px]">
+                  <div className="text-center px-6">
+                    <p className="text-sm text-slate-300">新しいゲームが順次追加されます</p>
+                    <p className="text-[11px] text-slate-500 mt-1">Novaのアップデートで少しずつ増えていきます</p>
+                  </div>
+                </article>
               </div>
             </section>
           </div>
