@@ -322,14 +322,19 @@ app.post('/api/login',(req,res)=>{
     const schoolName=normalizeLoginText(req.body.schoolName);
     const lastName=normalizeLoginText(req.body.lastName);
     const firstName=normalizeLoginText(req.body.firstName);
+    const grade=String(req.body.grade||'').replace(/年/g,'').trim();
+    const className=normalizeLoginText(req.body.className);
+    const attendanceNo=String(req.body.attendanceNo||'').trim();
     const inputDisplayName=normalizeLoginText([lastName,firstName].filter(Boolean).join(' '));
-    if(!schoolName||!lastName||!firstName||!String(req.body.password||''))return res.status(400).json({error:'学校名・姓・名・パスワードを入力してください'});
+    if(!schoolName||!String(req.body.password||''))return res.status(400).json({error:'学校名・ログイン情報・パスワードを入力してください'});
     const u=db.users.find(x=>{
       if(normalizeLoginText(x.schoolName)!==schoolName)return false;
       const xLast=normalizeLoginText(x.lastName);
       const xFirst=normalizeLoginText(x.firstName);
       const xDisplay=normalizeLoginText(x.displayName);
-      return (xLast===lastName&&xFirst===firstName)||xDisplay===inputDisplayName;
+      const nameMatch=lastName&&firstName&&((xLast===lastName&&xFirst===firstName)||xDisplay===inputDisplayName);
+      const numberMatch=grade&&className&&attendanceNo&&String(x.grade)===grade&&normalizeLoginText(x.className)===className&&String(x.attendanceNo)===attendanceNo;
+      return Boolean(nameMatch||numberMatch);
     });
     if(!u)return res.status(401).json({error:'学校名・氏名・パスワードを確認してください'});
     ensureUserSchoolIdentity(db,u);
