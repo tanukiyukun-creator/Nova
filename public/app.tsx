@@ -1763,7 +1763,28 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-[#080B12] text-[#F5F5F0] font-sans selection:bg-[#C5A059]/30 selection:text-[#F5F5F0] pb-28">
+    <div className="min-h-screen bg-[#080B12] text-[#F5F5F0] font-sans selection:bg-[#C5A059]/30 selection:text-[#F5F5F0] pb-28"><style>{`
+.nova-talk-shell{display:grid;grid-template-columns:320px minmax(0,1fr);height:560px;width:100%;max-width:1100px;margin:0 auto;}
+.nova-talk-list{width:320px;min-width:320px;}
+.nova-talk-chat{min-width:0;}
+.nova-talk-empty{display:flex;align-items:center;justify-content:center;color:#64748b;font-size:13px;border-left:1px solid rgba(255,255,255,.07);}
+.nova-game-card{max-width:1100px;margin:0 auto;}
+@media (max-width:900px){
+  .nova-talk-shell{display:block;height:calc(100vh - 9rem);min-height:420px;max-height:none;}
+  .nova-talk-list{width:100%;min-width:0;height:100%;border-right:0;}
+  .nova-talk-shell.chat-open .nova-talk-list{display:none;}
+  .nova-talk-shell:not(.chat-open) .nova-talk-chat,
+  .nova-talk-shell:not(.chat-open) .nova-talk-empty{display:none;}
+  .nova-talk-shell.chat-open .nova-talk-chat{display:flex;height:100%;}
+  .nova-talk-shell.chat-open .nova-talk-empty{display:none;}
+}
+@media (min-width:901px){
+  .nova-talk-shell .nova-talk-list{display:flex!important;}
+  .nova-talk-shell .nova-talk-chat{display:flex!important;}
+  .nova-talk-shell:not(.chat-open) .nova-talk-chat{display:none!important;}
+  .nova-talk-shell:not(.chat-open) .nova-talk-empty{display:flex;}
+}
+`}</style>
       <div className="fixed inset-0 pointer-events-none overflow-hidden">
         <div className="absolute -top-40 -left-40 w-[28rem] h-[28rem] bg-[#16223B]/45 rounded-full blur-3xl" />
         <div className="absolute top-1/3 -right-32 w-96 h-96 bg-[#C5A059]/7 rounded-full blur-3xl" />
@@ -2323,7 +2344,7 @@ function App() {
         {activeTab === 'talk' && (
           <div className={`nova-talk-shell relative rounded-2xl bg-[#0F1523]/90 backdrop-blur-xl border border-white/[0.1] overflow-hidden shadow-2xl w-full mx-auto h-[560px] max-h-[calc(100vh-13rem)] min-h-[420px]${activeRoomId ? ' chat-open' : ''}`}>
             <div
-              className="nova-talk-list w-full md:w-80 border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60"
+              className="nova-talk-list border-r border-white/[0.08] flex flex-col bg-[#0A0E18]/60"
             >
               <div className="p-4 border-b border-white/[0.08] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[#F5F5F0]">トーク一覧</h2>
@@ -2695,7 +2716,11 @@ function App() {
                 </button>
               </form>
               </div>
-            ) : null}
+            ) : (
+              <div className="nova-talk-empty bg-[#0B0F1A]/95">
+                トークを選択してください
+              </div>
+            )}
           </div>
         )}
 
