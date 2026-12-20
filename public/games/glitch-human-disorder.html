@@ -138,6 +138,10 @@
     #eyelid-top { top: 0; }
     #eyelid-bottom { bottom: 0; }
 
+    /* Fullscreen control */
+    #fullscreen-btn { position:fixed; top:max(14px,env(safe-area-inset-top)); right:max(14px,env(safe-area-inset-right)); z-index:100; padding:9px 12px; border:1px solid rgba(201,197,178,.42); border-radius:7px; background:rgba(5,7,4,.72); color:#d6d2be; font:12px "Courier New",monospace; letter-spacing:.08em; backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); cursor:pointer; }
+    #fullscreen-btn:hover,#fullscreen-btn:active { background:rgba(30,32,22,.9); border-color:rgba(214,210,190,.72); }
+
     /* Minimalist Title Screen UI floating subtly over dark apartment */
     #title-ui {
       position: fixed;
@@ -855,6 +859,8 @@
   <!-- Fade Curtain -->
   <div id="fade-overlay"></div>
 
+  <button id="fullscreen-btn" type="button" aria-label="全画面表示">⛶ 全画面</button>
+
   <!-- Scene 1: Title Screen UI -->
   <div id="title-ui">
     <div class="title-block">
@@ -971,6 +977,20 @@
        GLITCH — HUMAN DISORDER
        Low-poly 90s/early-2000s PS1-style psychological horror prototype
        ========================================================================= */
+
+    // ---------- Fullscreen ----------
+    const fullscreenBtn = document.getElementById('fullscreen-btn');
+    async function toggleFullscreen() {
+      try {
+        if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+        else await document.exitFullscreen();
+      } catch (error) { console.warn('Fullscreen API unavailable:', error); }
+      fullscreenBtn.textContent = document.fullscreenElement ? '⛶ 全画面解除' : '⛶ 全画面';
+    }
+    fullscreenBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', () => {
+      fullscreenBtn.textContent = document.fullscreenElement ? '⛶ 全画面解除' : '⛶ 全画面';
+    });
 
     // ---------- Settings & State ----------
     const settings = {
