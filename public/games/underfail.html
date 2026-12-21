@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>UNDERFAIL — 3大ボスバトル</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: #000000;
+            color: #ffffff;
+            font-family: "Courier New", "Hiragino Kaku Gothic ProN", "Meiryo", monospace;
+            overflow: hidden;
+        }
+        #wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #touch-pad {
+            position: fixed;
+            bottom: 14px;
+            left: 14px;
+            right: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .dpad {
+            display: grid;
+            grid-template-columns: 52px 52px 52px;
+            grid-template-rows: 52px 52px;
+            gap: 6px;
+            pointer-events: auto;
+        }
+        .tbtn {
+            background: rgba(255, 255, 255, 0.14);
+            border: 2px solid rgba(255, 255, 255, 0.55);
+            border-radius: 12px;
+            color: #ffffff;
+            font-size: 20px;
+            font-weight: 900;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .tbtn:active, .tbtn.active {
+            background: rgba(56, 189, 248, 0.45);
+            border-color: #38bdf8;
+        }
+        .action-btns {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+        .act-btn {
+            padding: 12px 18px;
+            border-radius: 12px;
+            border: 2px solid #f59e0b;
+            background: rgba(0, 0, 0, 0.78);
+            color: #f59e0b;
+            font-size: 16px;
+            font-weight: 900;
+            cursor: pointer;
+        }
+        .act-btn:active {
+            background: #f59e0b;
+            color: #000000;
+        }
+        #top-bar {
+            position: fixed;
+            top: 10px;
+            right: 12px;
+            display: flex;
+            gap: 8px;
+            z-index: 25;
+        }
+        .pill {
+            background: rgba(255, 255, 255, 0.12);
+            border: 1.5px solid rgba(255, 255, 255, 0.5);
+            color: #fff;
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 12px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+        .pill:active {
+            transform: scale(0.95);
+        }
+        #overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.92);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            z-index: 30;
+            text-align: center;
+            padding: 20px;
+        }
+        #overlay h1 {
+            margin: 0;
+            font-size: 28px;
+            letter-spacing: 0.08em;
+        }
+        #overlay p {
+            margin: 0;
+            color: #cbd5e1;
+            font-size: 13px;
+            line-height: 1.6;
+            max-width: 480px;
+        }
+        .boss-grid {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 6px;
+        }
+        .boss-card {
+            background: #09090b;
+            border: 3px solid #ffffff;
+            padding: 14px 18px;
+            width: 200px;
+            cursor: pointer;
+            transition: transform 0.1s ease, background-color 0.1s ease;
+            text-align: left;
+        }
+        .boss-card:hover {
+            transform: translateY(-3px);
+        }
+        .boss-card.sans { border-color: #38bdf8; }
+        .boss-card.sans:hover { background: rgba(56, 189, 248, 0.18); }
+        .boss-card.papyrus { border-color: #f97316; }
+        .boss-card.papyrus:hover { background: rgba(249, 115, 22, 0.18); }
+        .boss-card.flowey { border-color: #22c55e; }
+        .boss-card.flowey:hover { background: rgba(34, 197, 94, 0.18); }
+        .boss-name {
+            font-size: 18px;
+            font-weight: 900;
+            margin-bottom: 4px;
+        }
+        .boss-desc {
+            font-size: 11px;
+            color: #cbd5e1;
+            line-height: 1.45;
+        }
+        .start-btn {
+            background: #000;
+            color: #fde047;
+            border: 3px solid #fde047;
+            padding: 10px 26px;
+            font-size: 18px;
+            font-weight: 900;
+            cursor: pointer;
+            letter-spacing: 0.08em;
+        }
+        .start-btn:hover {
+            background: #fde047;
+            color: #000;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="wrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="top-bar">
+            <button id="btn-mute" class="pill" type="button">🔊 BGM ON</button>
+            <button id="btn-title" class="pill" type="button">⌂ キャラ選択</button>
+            <button id="btn-restart" class="pill" type="button">↻ リトライ</button>
+        </div>
+
+        <div id="touch-pad" class="hidden">
+            <div class="dpad">
+                <div></div>
+                <button id="t-up" class="tbtn" type="button">▲</button>
+                <div></div>
+                <button id="t-left" class="tbtn" type="button">◀</button>
+                <button id="t-down" class="tbtn" type="button">▼</button>
+                <button id="t-right" class="tbtn" type="button">▶</button>
+            </div>
+            <div class="action-btns">
+                <button id="t-fight" class="act-btn" type="button">FIGHT</button>
+                <button id="t-item" class="act-btn" type="button">HEAL</button>
+            </div>
+        </div>
+
+        <div id="overlay">
+            <h1 id="ov-title" style="color:#fde047;">* UNDERFAIL — だれと しっぱいする？</h1>
+            <p id="ov-desc">
+                矢印キー / WASD でタマシイを操作。<br>
+                <b>赤いソウル</b>：自由移動 ／ <b>青いソウル</b>：重力＆ジャンプ ／ <b>青い骨</b>：動かなければ安全！<br>
+                自分のターンで <b>[Z/Enter] FIGHT</b> または <b>[X] HEAL</b>
+            </p>
+            <div id="boss-select" class="boss-grid">
+                <button class="boss-card sans" data-boss="sans" type="button">
+                    <div class="boss-name" style="color:#38bdf8;">💀 UNDERFAIL サンズ</div>
+                    <div class="boss-desc">メガロフェイルBGM。<br>ゆるい顔して青骨＆ブラスターで煽ってくる！</div>
+                </button>
+                <button class="boss-card papyrus" data-boss="papyrus" type="button">
+                    <div class="boss-name" style="color:#f97316;">🧣 UNDERFAIL パピルス</div>
+                    <div class="boss-desc">ボーンフェイルBGM。<br>張り切りすぎて骨をばらまくおっちょこちょい！</div>
+                </button>
+                <button class="boss-card flowey" data-boss="flowey" type="button">
+                    <div class="boss-name" style="color:#22c55e;">📺 UNDERFAIL フラウィ</div>
+                    <div class="boss-desc">エラーフィナーレBGM。<br>バグとツタとレーザーで画面ごとカオス化！</div>
+                </button>
+            </div>
+            <button id="btn-retry-ov" class="start-btn hidden" type="button">↻ RETRY</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * 本家再現 Web Audio BGM＆SE エンジン
+         * ==========================================
+         */
+        class SoundEngine {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+                this.timer = null;
+                this.step = 0;
+                this.currentBoss = 'sans';
+            }
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume().catch(() => {});
+                }
+            }
+            toggleMute() {
+                this.muted = !this.muted;
+                if (this.muted) this.stopBgm();
+                else if (game.state === 'playing') this.startBgm(this.currentBoss);
+                return this.muted;
+            }
+            midiToFreq(m) {
+                return m ? 440 * Math.pow(2, (m - 69) / 12) : 0;
+            }
+            playKick(now, vol = 0.14) {
+                const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = 'sine';
+                o.frequency.setValueAtTime(140, now);
+                o.frequency.exponentialRampToValueAtTime(42, now + 0.09);
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(now); o.stop(now + 0.12);
+            }
+            playSnare(now, vol = 0.06) {
+                const bufferSize = Math.floor(this.ctx.sampleRate * 0.06);
+                const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = buffer;
+                const g = this.ctx.createGain();
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                noise.connect(g); g.connect(this.ctx.destination);
+                noise.start(now);
+            }
+            startBgm(bossId) {
+                this.stopBgm();
+                this.currentBoss = bossId;
+                if (this.muted) return;
+                this.init();
+                if (!this.ctx) return;
+
+                // 0 = 休符, MIDIノート番号で正確な16分音符シーケンス
+                let lead, bass, stepMs;
+                if (bossId === 'sans') {
+                    // Megalovania (BPM 120, 16分音符 = 125ms)
+                    stepMs = 125;
+                    lead = [
+                        // D5 D5 D6 - A5 - - G#5 - G5 - F5 - D5 F5 G5
+                        62, 62, 74, 0, 69, 0, 0, 68, 0, 67, 0, 65, 0, 62, 65, 67,
+                        // C5 C5 D6 - A5 - - G#5 - G5 - F5 - D5 F5 G5
+                        60, 60, 74, 0, 69, 0, 0, 68, 0, 67, 0, 65, 0, 62, 65, 67,
+                        // B4 B4 D6 - A5 - - G#5 - G5 - F5 - D5 F5 G5
+                        59, 59, 74, 0, 69, 0, 0, 68, 0, 67, 0, 65, 0, 62, 65, 67,
+                        // Bb4 Bb4 D6 - A5 - - G#5 - G5 - F5 - D5 F5 G5
+                        58, 58, 74, 0, 69, 0, 0, 68, 0, 67, 0, 65, 0, 62, 65, 67
+                    ];
+                    bass = [
+                        50, 0, 50, 0, 50, 0, 50, 0, 50, 0, 50, 0, 50, 0, 50, 0,
+                        48, 0, 48, 0, 48, 0, 48, 0, 48, 0, 48, 0, 48, 0, 48, 0,
+                        47, 0, 47, 0, 47, 0, 47, 0, 47, 0, 47, 0, 47, 0, 47, 0,
+                        46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 46, 0, 48, 0
+                    ];
+                } else if (bossId === 'papyrus') {
+                    // Bonetrousle風（軽快な8/16ビート）
+                    stepMs = 115;
+                    lead = [
+                        64, 0, 67, 0, 71, 0, 72, 0, 71, 0, 67, 0, 66, 0, 64, 0,
+                        62, 0, 66, 0, 69, 0, 71, 0, 69, 0, 66, 0, 64, 0, 62, 0
+                    ];
+                    bass = [
+                        52, 0, 47, 0, 52, 0, 47, 0, 50, 0, 45, 0, 50, 0, 45, 0
+                    ];
+                } else {
+                    // Omega Flowey風（重厚で不気味な高速アルペジオ）
+                    stepMs = 105;
+                    lead = [
+                        50, 53, 56, 62, 56, 53, 50, 55, 58, 63, 58, 55, 49, 52, 56, 61
+                    ];
+                    bass = [
+                        38, 0, 38, 0, 39, 0, 39, 0, 37, 0, 37, 0, 36, 0, 36, 0
+                    ];
+                }
+
+                this.step = 0;
+                this.timer = setInterval(() => {
+                    if (this.muted || !this.ctx || game.state !== 'playing') return;
+                    const now = this.ctx.currentTime;
+                    const li = this.step % lead.length;
+                    const bi = this.step % bass.length;
+                    const n = lead[li];
+                    const bn = bass[bi];
+
+                    // メロディ
+                    if (n > 0) {
+                        const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                        o.type = bossId === 'flowey' ? 'sawtooth' : 'square';
+                        o.frequency.setValueAtTime(this.midiToFreq(n), now);
+                        const dur = (stepMs / 1000) * 0.88;
+                        g.gain.setValueAtTime(0.042, now);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                        o.connect(g); g.connect(this.ctx.destination);
+                        o.start(now); o.stop(now + dur + 0.01);
+                    }
+
+                    // ベース
+                    if (bn > 0) {
+                        const bo = this.ctx.createOscillator(), bg = this.ctx.createGain();
+                        bo.type = bossId === 'flowey' ? 'sawtooth' : 'triangle';
+                        bo.frequency.setValueAtTime(this.midiToFreq(bn), now);
+                        const bDur = (stepMs / 1000) * 1.4;
+                        bg.gain.setValueAtTime(0.055, now);
+                        bg.gain.exponentialRampToValueAtTime(0.001, now + bDur);
+                        bo.connect(bg); bg.connect(this.ctx.destination);
+                        bo.start(now); bo.stop(now + bDur + 0.01);
+                    }
+
+                    // ドラム（キック＆スネア）
+                    const beat = this.step % 16;
+                    if (bossId === 'sans') {
+                        if (beat === 0 || beat === 6 || beat === 8) this.playKick(now, 0.14);
+                        if (beat === 4 || beat === 12) this.playSnare(now, 0.065);
+                    } else if (bossId === 'papyrus') {
+                        if (beat % 4 === 0) this.playKick(now, 0.11);
+                        if (beat % 4 === 2) this.playSnare(now, 0.05);
+                    } else {
+                        if (beat % 2 === 0) this.playKick(now, 0.13);
+                        if (beat % 4 === 2) this.playSnare(now, 0.07);
+                    }
+
+                    this.step++;
+                }, stepMs);
+            }
+            stopBgm() {
+                if (this.timer) {
+                    clearInterval(this.timer);
+                    this.timer = null;
+                }
+            }
+            playTone(freq, endFreq, dur, type = 'square', vol = 0.08) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(freq, now);
+                if (endFreq !== freq) o.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), now + dur);
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                o.connect(g); g.connect(this.ctx.destination);
+                o.start(now); o.stop(now + dur + 0.01);
+            }
+            playHit() { this.playTone(180, 65, 0.08, 'sawtooth', 0.10); }
+            playBlasterCharge() { this.playTone(240, 760, 0.25, 'sawtooth', 0.07); }
+            playBlasterFire() { this.playTone(540, 75, 0.30, 'sawtooth', 0.12); }
+            playSelect() { this.playTone(880, 880, 0.06, 'square', 0.06); }
+            playSlash() { this.playTone(920, 170, 0.14, 'sawtooth', 0.11); }
+            playHeal() { this.playTone(523, 1046, 0.22, 'triangle', 0.10); }
+        }
+        const sfx = new SoundEngine();
+
+        /**
+         * ==========================================
+         * キャンバス＆入力
+         * ==========================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const VW = 800;
+        const VH = 600;
+
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            canvas.width = Math.max(1, Math.floor(window.innerWidth * dpr));
+            canvas.height = Math.max(1, Math.floor(window.innerHeight * dpr));
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const keys = { left: false, right: false, up: false, down: false };
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.up = true;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+            if (game.phase === 'menu' && (e.code === 'Enter' || e.code === 'KeyZ')) playerFight();
+            if (game.phase === 'menu' && e.code === 'KeyX') playerHeal();
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'Space') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        });
+
+        function bindTouch(id, dir) {
+            const el = document.getElementById(id);
+            const on = (e) => { e.preventDefault(); sfx.init(); keys[dir] = true; el.classList.add('active'); };
+            const off = (e) => { e.preventDefault(); keys[dir] = false; el.classList.remove('active'); };
+            el.addEventListener('touchstart', on, { passive: false });
+            el.addEventListener('touchend', off, { passive: false });
+            el.addEventListener('touchcancel', off, { passive: false });
+            el.addEventListener('mousedown', on);
+            el.addEventListener('mouseup', off);
+            el.addEventListener('mouseleave', off);
+        }
+        bindTouch('t-left', 'left');
+        bindTouch('t-right', 'right');
+        bindTouch('t-up', 'up');
+        bindTouch('t-down', 'down');
+        document.getElementById('t-fight').addEventListener('click', () => { if (game.phase === 'menu') playerFight(); });
+        document.getElementById('t-item').addEventListener('click', () => { if (game.phase === 'menu') playerHeal(); });
+
+        /**
+         * ==========================================
+         * ボス定義＆ゲーム状態
+         * ==========================================
+         */
+        const BOSSES = {
+            sans: {
+                name: 'UNDERFAIL サンズ',
+                maxTurns: 6,
+                intro: '* うーん、きょうも さいこうに だるいし へま やりそう。',
+                miss: '* おっと、すりぬけた？ それとも ただの ミス？',
+                win: '* ……ふぁあ、ねむいから もう いいや。(ねた)'
+            },
+            papyrus: {
+                name: 'UNDERFAIL パピルス',
+                maxTurns: 5,
+                intro: '* ニャハハハ！おれさまの だいさくせん だぞ！',
+                miss: '* なっ！ほねが そらとんでった！？ まあ いいや！',
+                win: '* おれさまの かんぜんな まけた！ スパゲッティ くおう！'
+            },
+            flowey: {
+                name: 'UNDERFAIL フラウィ',
+                maxTurns: 6,
+                intro: '* ヒャハハハ！この せかいは バグだらけ だぜ！！',
+                miss: '* いたっ！……って、いまの なし！ やりなおし！',
+                win: '* ……えっ、ほんとに たおされちゃったの……！？'
+            }
+        };
+
+        const box = { x: 240, y: 274, w: 320, h: 186 };
+        const soul = {
+            x: 400, y: 365, r: 8,
+            vx: 0, vy: 0,
+            mode: 'red',
+            grounded: false,
+            moving: false
+        };
+
+        const game = {
+            state: 'title',
+            bossId: 'sans',
+            phase: 'dodge',
+            turn: 1,
+            hp: 92,
+            maxHp: 92,
+            heals: 3,
+            invuln: 0,
+            timer: 0,
+            pattern: 0,
+            shake: 0,
+            bossOffsetX: 0,
+            slashTimer: 0,
+            dialogue: '',
+            bones: [],
+            blasters: [],
+            orbs: [],
+            popups: []
+        };
+
+        function showBossSelect() {
+            game.state = 'title';
+            sfx.stopBgm();
+            document.getElementById('ov-title').textContent = '* UNDERFAIL — だれと しっぱいする？';
+            document.getElementById('ov-title').style.color = '#fde047';
+            document.getElementById('ov-desc').innerHTML =
+                '矢印キー / WASD でタマシイを操作。<br><b>赤いソウル</b>：自由移動 ／ <b>青いソウル</b>：重力＆ジャンプ ／ <b>青い骨</b>：動かなければ安全！<br>自分のターンで <b>[Z/Enter] FIGHT</b> または <b>[X] HEAL</b>';
+            document.getElementById('boss-select').classList.remove('hidden');
+            document.getElementById('btn-retry-ov').classList.add('hidden');
+            document.getElementById('overlay').classList.remove('hidden');
+            document.getElementById('touch-pad').classList.add('hidden');
+        }
+
+        function startBattle(bossId = game.bossId) {
+            game.bossId = bossId;
+            const cfg = BOSSES[bossId];
+            game.state = 'playing';
+            game.phase = 'dodge';
+            game.turn = 1;
+            game.hp = 92;
+            game.heals = 3;
+            game.invuln = 0;
+            game.timer = 260;
+            game.pattern = 0;
+            game.shake = 0;
+            game.bossOffsetX = 0;
+            game.slashTimer = 0;
+            game.dialogue = cfg.intro;
+            game.bones = [];
+            game.blasters = [];
+            game.orbs = [];
+            game.popups = [];
+            soul.x = box.x + box.w / 2;
+            soul.y = bossId === 'flowey' ? box.y + box.h / 2 : box.y + box.h - soul.r - 4;
+            soul.vx = 0;
+            soul.vy = 0;
+            soul.mode = bossId === 'flowey' ? 'red' : 'blue';
+            document.getElementById('overlay').classList.add('hidden');
+            document.getElementById('touch-pad').classList.remove('hidden');
+            sfx.startBgm(bossId);
+        }
+
+        function addPopup(x, y, text, color = '#fff') {
+            game.popups.push({ x, y, text, color, life: 45 });
+        }
+
+        function playerFight() {
+            if (game.phase !== 'menu') return;
+            const cfg = BOSSES[game.bossId];
+            sfx.playSlash();
+            game.phase = 'attack_anim';
+            game.slashTimer = 42;
+            if (game.turn >= cfg.maxTurns) {
+                game.dialogue = cfg.win;
+            } else {
+                game.dialogue = cfg.miss;
+                addPopup(400, 118, game.bossId === 'sans' ? 'MISS' : '999', game.bossId === 'sans' ? '#cbd5e1' : '#ef4444');
+            }
+        }
+
+        function playerHeal() {
+            if (game.phase !== 'menu') return;
+            if (game.heals <= 0) {
+                sfx.playSelect();
+                game.dialogue = '* もう 回復アイテムが ない！';
+                return;
+            }
+            game.heals--;
+            const gain = 45;
+            game.hp = Math.min(game.maxHp, game.hp + gain);
+            sfx.playHeal();
+            addPopup(soul.x, soul.y - 20, `+${gain} HP`, '#4ade80');
+            game.dialogue = `* 回復した！(残り ${game.heals} 回)`;
+            startNextDodgeTurn();
+        }
+
+        function startNextDodgeTurn() {
+            const cfg = BOSSES[game.bossId];
+            game.turn++;
+            game.phase = 'dodge';
+            game.bones = [];
+            game.blasters = [];
+            game.orbs = [];
+            game.timer = 270;
+            game.pattern = (game.turn - 1) % 3;
+            soul.x = box.x + box.w / 2;
+            if (game.bossId === 'flowey') {
+                soul.mode = 'red';
+                soul.y = box.y + box.h / 2;
+                game.dialogue = game.pattern === 0 ? '* たねの だんまくを よけろ！' :
+                                game.pattern === 1 ? '* かいぞうレーザーに ちゅうい！' :
+                                '* あらゆる ほうこうから くるぞ！';
+            } else if (game.bossId === 'papyrus') {
+                soul.mode = 'blue';
+                soul.y = box.y + box.h - soul.r - 4;
+                game.dialogue = game.pattern === 0 ? '* ジャンプで ほねを かわそう！' :
+                                game.pattern === 1 ? '* うえから ふってくる ほねに ちゅうい！' :
+                                '* スペシャルこうげき いくぞ！';
+            } else {
+                soul.mode = game.pattern === 0 ? 'blue' : 'red';
+                soul.y = game.pattern === 0 ? box.y + box.h - soul.r - 4 : box.y + box.h / 2;
+                game.dialogue = game.pattern === 0 ? '* ジャンプで ほねを かわそう！' :
+                                game.pattern === 1 ? '* 青いほねは うごかなければ あたらない！' :
+                                '* ガスターブラスターに ちゅうい！';
+            }
+            soul.vx = 0;
+            soul.vy = 0;
+            if (game.turn > cfg.maxTurns) game.turn = cfg.maxTurns;
+        }
+
+        function spawnBlaster(x, y, angle) {
+            sfx.playBlasterCharge();
+            game.blasters.push({ x, y, angle, charge: 28, fire: 18, len: 900 });
+        }
+
+        function damageSoul(amount) {
+            if (game.invuln > 0) return;
+            game.hp = Math.max(0, game.hp - amount);
+            game.invuln = 10;
+            game.shake = 7;
+            sfx.playHit();
+            if (game.hp <= 0) {
+                game.state = 'gameover';
+                sfx.stopBgm();
+                document.getElementById('ov-title').textContent = 'UNDERFAIL — GAME OVER';
+                document.getElementById('ov-title').style.color = '#ef4444';
+                document.getElementById('ov-desc').innerHTML = '* うわーん、しっぱいしちゃった！<br>でも まだ やりなおせるよ！';
+                document.getElementById('boss-select').classList.add('hidden');
+                document.getElementById('btn-retry-ov').classList.remove('hidden');
+                document.getElementById('overlay').classList.remove('hidden');
+            }
+        }
+
+        /**
+         * ==========================================
+         * 更新ループ
+         * ==========================================
+         */
+        function update() {
+            if (game.state !== 'playing') return;
+            if (game.invuln > 0) game.invuln--;
+            if (game.shake > 0) game.shake *= 0.82;
+
+            game.popups.forEach(p => { p.y -= 1.2; p.life--; });
+            game.popups = game.popups.filter(p => p.life > 0);
+
+            const cfg = BOSSES[game.bossId];
+            if (game.phase === 'attack_anim') {
+                game.slashTimer--;
+                if (game.turn >= cfg.maxTurns) {
+                    if (game.slashTimer <= 0) {
+                        game.state = 'win';
+                        sfx.stopBgm();
+                        document.getElementById('ov-title').textContent = 'UNDERFAIL — YOU WON!';
+                        document.getElementById('ov-title').style.color = '#fde047';
+                        document.getElementById('ov-desc').innerHTML = `* ${cfg.name} に しょうりした！<br>ほかの UNDERFAIL ボスにも ちょうせんしよう！`;
+                        document.getElementById('boss-select').classList.remove('hidden');
+                        document.getElementById('btn-retry-ov').classList.add('hidden');
+                        document.getElementById('overlay').classList.remove('hidden');
+                    }
+                } else {
+                    if (game.bossId === 'sans') {
+                        game.bossOffsetX = Math.sin((40 - game.slashTimer) * 0.16) * 85;
+                    } else {
+                        game.bossOffsetX = (Math.random() - 0.5) * 14;
+                    }
+                    if (game.slashTimer <= 0) {
+                        game.bossOffsetX = 0;
+                        startNextDodgeTurn();
+                    }
+                }
+                return;
+            }
+
+            if (game.phase === 'menu') return;
+
+            // タマシイ移動
+            const prevX = soul.x, prevY = soul.y;
+            const spd = 3.9;
+            if (soul.mode === 'red') {
+                if (keys.left) soul.x -= spd;
+                if (keys.right) soul.x += spd;
+                if (keys.up) soul.y -= spd;
+                if (keys.down) soul.y += spd;
+            } else {
+                if (keys.left) soul.x -= spd;
+                if (keys.right) soul.x += spd;
+                if (keys.up && soul.grounded) {
+                    soul.vy = -8.7;
+                    soul.grounded = false;
+                }
+                soul.vy += 0.44;
+                soul.y += soul.vy;
+                if (soul.y >= box.y + box.h - soul.r - 3) {
+                    soul.y = box.y + box.h - soul.r - 3;
+                    soul.vy = 0;
+                    soul.grounded = true;
+                }
+            }
+            soul.x = Math.max(box.x + soul.r + 3, Math.min(box.x + box.w - soul.r - 3, soul.x));
+            soul.y = Math.max(box.y + soul.r + 3, Math.min(box.y + box.h - soul.r - 3, soul.y));
+            soul.moving = Math.hypot(soul.x - prevX, soul.y - prevY) > 0.35;
+
+            // ボス別攻撃パターン
+            game.timer--;
+            if (game.bossId === 'sans') {
+                if (game.pattern === 0) {
+                    if (game.timer % 36 === 0 && game.timer > 25) {
+                        const h = 42 + (game.timer % 72 === 0 ? 18 : 0);
+                        game.bones.push({ x: box.x + box.w + 8, y: box.y + box.h - h - 2, w: 14, h, vx: -4.2, vy: 0, blue: false });
+                    }
+                } else if (game.pattern === 1) {
+                    if (game.timer % 34 === 0 && game.timer > 25) {
+                        const isBlue = (game.timer / 34) % 2 === 0;
+                        const gapY = box.y + 40 + ((game.timer * 3) % 90);
+                        if (isBlue) {
+                            game.bones.push({ x: box.x + box.w + 6, y: box.y + 4, w: 14, h: box.h - 8, vx: -4.6, vy: 0, blue: true });
+                        } else {
+                            game.bones.push(
+                                { x: box.x + box.w + 6, y: box.y + 4, w: 14, h: gapY - box.y - 4, vx: -3.9, vy: 0, blue: false },
+                                { x: box.x + box.w + 6, y: gapY + 56, w: 14, h: box.y + box.h - (gapY + 56) - 4, vx: -3.9, vy: 0, blue: false }
+                            );
+                        }
+                    }
+                } else {
+                    if (game.timer % 52 === 0 && game.timer > 40) {
+                        const r = Math.random();
+                        if (r < 0.33) spawnBlaster(box.x - 60, soul.y, 0);
+                        else if (r < 0.66) spawnBlaster(box.x + box.w + 60, soul.y, Math.PI);
+                        else spawnBlaster(soul.x, box.y - 60, Math.PI / 2);
+                    }
+                }
+            } else if (game.bossId === 'papyrus') {
+                if (game.pattern === 0) {
+                    if (game.timer % 38 === 0 && game.timer > 25) {
+                        const h = 38 + ((game.timer % 76 === 0) ? 26 : 0);
+                        game.bones.push({ x: box.x + box.w + 8, y: box.y + box.h - h - 2, w: 14, h, vx: -4.0, vy: 0, blue: false });
+                    }
+                } else if (game.pattern === 1) {
+                    if (game.timer % 28 === 0 && game.timer > 25) {
+                        const bx = box.x + 20 + Math.random() * (box.w - 40);
+                        game.bones.push({ x: bx, y: box.y - 46, w: 12, h: 42, vx: 0, vy: 4.1, blue: false });
+                    }
+                } else {
+                    if (game.timer % 30 === 0 && game.timer > 25) {
+                        const isBlue = (game.timer / 30) % 2 === 0;
+                        game.bones.push({ x: box.x + box.w + 8, y: box.y + box.h - (isBlue ? 90 : 44), w: 16, h: isBlue ? 88 : 42, vx: -4.8, vy: 0, blue: isBlue });
+                    }
+                }
+            } else {
+                // オメガフラウィ
+                if (game.pattern === 0) {
+                    if (game.timer % 32 === 0 && game.timer > 30) {
+                        const count = 8;
+                        const cx = box.x + box.w / 2;
+                        const cy = box.y + 18;
+                        for (let i = 0; i < count; i++) {
+                            const ang = Math.PI * 0.12 + (i / (count - 1)) * Math.PI * 0.76;
+                            game.orbs.push({ x: cx, y: cy, r: 7, vx: Math.cos(ang) * 3.1, vy: Math.sin(ang) * 3.1, color: '#22c55e' });
+                        }
+                    }
+                } else if (game.pattern === 1) {
+                    if (game.timer % 48 === 0 && game.timer > 35) {
+                        spawnBlaster(box.x - 60, soul.y, 0);
+                        if (game.timer % 96 === 0) spawnBlaster(box.x + box.w + 60, soul.y, Math.PI);
+                    }
+                } else {
+                    if (game.timer % 18 === 0 && game.timer > 25) {
+                        const side = Math.floor(Math.random() * 2);
+                        const ox = side === 0 ? box.x - 10 : box.x + box.w + 10;
+                        const oy = box.y + 20 + Math.random() * (box.h - 40);
+                        const dx = soul.x - ox, dy = soul.y - oy;
+                        const len = Math.hypot(dx, dy) || 1;
+                        game.orbs.push({ x: ox, y: oy, r: 8, vx: (dx / len) * 3.8, vy: (dy / len) * 3.8, color: '#fde047' });
+                    }
+                }
+            }
+
+            // 骨更新
+            for (let i = game.bones.length - 1; i >= 0; i--) {
+                const b = game.bones[i];
+                b.x += b.vx;
+                b.y += b.vy;
+                const hit = soul.x + soul.r > b.x && soul.x - soul.r < b.x + b.w && soul.y + soul.r > b.y && soul.y - soul.r < b.y + b.h;
+                if (hit && (!b.blue || soul.moving)) damageSoul(4);
+                if (b.x + b.w < box.x - 60 || b.x > box.x + box.w + 60 || b.y > box.y + box.h + 60) {
+                    game.bones.splice(i, 1);
+                }
+            }
+
+            // 弾幕オーブ更新（オメガフラウィ）
+            for (let i = game.orbs.length - 1; i >= 0; i--) {
+                const o = game.orbs[i];
+                o.x += o.vx;
+                o.y += o.vy;
+                if (Math.hypot(soul.x - o.x, soul.y - o.y) < o.r + soul.r - 1) damageSoul(5);
+                if (o.x < box.x - 60 || o.x > box.x + box.w + 60 || o.y < box.y - 60 || o.y > box.y + box.h + 60) {
+                    game.orbs.splice(i, 1);
+                }
+            }
+
+            // ガスターブラスター更新
+            for (let i = game.blasters.length - 1; i >= 0; i--) {
+                const bl = game.blasters[i];
+                if (bl.charge > 0) {
+                    bl.charge--;
+                    if (bl.charge === 0) { sfx.playBlasterFire(); game.shake = 10; }
+                } else {
+                    bl.fire--;
+                    const dx = Math.cos(bl.angle), dy = Math.sin(bl.angle);
+                    const proj = (soul.x - bl.x) * dx + (soul.y - bl.y) * dy;
+                    if (proj > 0 && proj < bl.len) {
+                        const px = bl.x + dx * proj, py = bl.y + dy * proj;
+                        if (Math.hypot(soul.x - px, soul.y - py) < 20 + soul.r) damageSoul(6);
+                    }
+                    if (bl.fire <= 0) game.blasters.splice(i, 1);
+                }
+            }
+
+            // ターン終了
+            if (game.timer <= 0 && game.bones.length === 0 && game.blasters.length === 0 && game.orbs.length === 0) {
+                game.phase = 'menu';
+                soul.mode = 'red';
+                game.dialogue = game.turn >= cfg.maxTurns
+                    ? '* そろそろ きめどき だ！'
+                    : `* ターン ${game.turn}/${cfg.maxTurns}：FIGHT か HEAL を えらぼう！`;
+            }
+        }
+
+        /**
+         * ==========================================
+         * 高クオリティ キャラクター＆バトル描画
+         * ==========================================
+         */
+        function drawSoul(x, y, mode) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.fillStyle = mode === 'blue' ? '#2563eb' : '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(0, 7);
+            ctx.bezierCurveTo(-10, 0, -10, -8, -4, -8);
+            ctx.bezierCurveTo(-1, -8, 0, -5, 0, -4);
+            ctx.bezierCurveTo(0, -5, 1, -8, 4, -8);
+            ctx.bezierCurveTo(10, -8, 10, 0, 0, 7);
+            ctx.fill();
+            ctx.restore();
+        }
+
+        function drawSansSprite(x, y) {
+            const t = Date.now() * 0.005;
+            const bob = Math.sin(t * 1.2) * 3.5;
+            const headBob = Math.sin(t * 1.2 - 0.5) * 2.2;
+            ctx.save();
+            ctx.translate(x, y + bob);
+
+            // 足元の影
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+            ctx.beginPath();
+            ctx.ellipse(0, 92, 46, 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 骨の足首
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.fillRect(-20, 74, 10, 10);
+            ctx.fillRect(10, 74, 10, 10);
+
+            // ピンクのスリッパ（本家再現）
+            ctx.fillStyle = '#f472b6';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.ellipse(-20, 86, 17, 8, -0.08, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.ellipse(20, 86, 17, 8, 0.08, 0, Math.PI * 2);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#be185d';
+            ctx.beginPath();
+            ctx.ellipse(-20, 88, 13, 3, 0, 0, Math.PI * 2);
+            ctx.ellipse(20, 88, 13, 3, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 黒いハーフパンツ（白いサイドライン入り）
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-30, 52, 26, 26, 5);
+            ctx.roundRect(4, 52, 26, 26, 5);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(-26, 55, 3, 20);
+            ctx.fillRect(23, 55, 3, 20);
+
+            // 青いパーカー胴体（ポケットに手を入れたシルエット）
+            ctx.fillStyle = '#2563eb';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-42, 16);
+            ctx.quadraticCurveTo(-56, 36, -42, 60);
+            ctx.lineTo(42, 60);
+            ctx.quadraticCurveTo(56, 36, 42, 16);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // パーカーの白い外枠ライン（暗い背景で際立たせる）
+            ctx.strokeStyle = '#e2e8f0';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // パーカーのシワ・ポケット
+            ctx.strokeStyle = '#1e3a8a';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(-36, 40); ctx.quadraticCurveTo(-24, 48, -16, 44);
+            ctx.moveTo(36, 40); ctx.quadraticCurveTo(24, 48, 16, 44);
+            ctx.stroke();
+
+            // 白いシャツ＆開いたジッパー
+            ctx.fillStyle = '#f8fafc';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-14, 16, 28, 42, 4);
+            ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(-14, 18); ctx.lineTo(-14, 58);
+            ctx.moveTo(14, 18); ctx.lineTo(14, 58);
+            ctx.stroke();
+
+            // フードの白いファー襟
+            ctx.fillStyle = '#f1f5f9';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(-34, 18);
+            ctx.quadraticCurveTo(-28, 4, 0, 8);
+            ctx.quadraticCurveTo(28, 4, 34, 18);
+            ctx.quadraticCurveTo(0, 26, -34, 18);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // 頭部（頬骨のある骸骨シルエット）
+            ctx.save();
+            ctx.translate(0, headBob);
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-26, -12);
+            ctx.bezierCurveTo(-40, -28, -28, -50, 0, -50);
+            ctx.bezierCurveTo(28, -50, 40, -28, 26, -12);
+            ctx.quadraticCurveTo(32, -2, 22, 10);
+            ctx.quadraticCurveTo(0, 20, -22, 10);
+            ctx.quadraticCurveTo(-32, -2, -26, -12);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // 眼窩（左右）
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.ellipse(-13, -18, 9, 10, -0.08, 0, Math.PI * 2);
+            ctx.fill();
