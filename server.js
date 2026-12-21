@@ -1150,6 +1150,24 @@ function userFromWsToken(raw){
     return u&&!u.banned?u:null;
   }catch{return null}
 }
+const gameTickets = new Map();
+function issueGameTicket(u){
+  const ticket=crypto.randomBytes(24).toString('base64url');
+  gameTickets.set(ticket,{userId:String(u.id),expiresAt:Date.now()+60000});
+  return ticket;
+}
+function consumeGameTicket(ticket){
+  const row=gameTickets.get(String(ticket||''));
+  if(!row)return null;
+  gameTickets.delete(String(ticket));
+  if(row.expiresAt<Date.now())return null;
+  const db=load(),u=db.users.find(x=>String(x.id)===String(row.userId));
+  return u&&!u.banned?u:null;
+}
+app.post('/api/games/session',auth,(req,res)=>{
+  if(String(req.body?.gameId||'')!=='neon-snake-battle')return res.status(400).json({error:'ゲームセッションを発行できません'});
+  res.json({ticket:issueGameTicket(req.user)});
+});
 const snakeQueue = [];
 const snakeRooms = new Map();
 const snakePlayerRooms = new Map();
@@ -1160,7 +1178,7 @@ function snakeLeaveRoom(userId,reason='left'){const rid=snakePlayerRooms.get(Str
 function snakeTryMatch(ws,u){snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'rematched');const other=snakeQueue.find(x=>x.ws?.readyState===1&&String(x.userId)!==String(u.id));if(!other){snakeQueue.push({userId:String(u.id),name:u.displayName||'Novaユーザー',ws});snakeSend(ws,{type:'snake_queued'});return}snakeRemoveFromQueue(other.userId);const roomId='snake_'+Math.random().toString(36).slice(2,10);const players=[{id:String(other.userId),name:other.name,colorIndex:0,ws:other.ws},{id:String(u.id),name:u.displayName||'Novaユーザー',colorIndex:1,ws}];const room={id:roomId,players,createdAt:Date.now()};snakeRooms.set(roomId,room);players.forEach(p=>snakePlayerRooms.set(String(p.id),roomId));const publicPlayers=players.map(p=>({id:p.id,name:p.name,colorIndex:p.colorIndex}));players.forEach(p=>snakeSend(p.ws,{type:'snake_match',roomId,playerId:p.id,players:publicPlayers}))}
 wss.on('connection',(ws,req)=>{
   const q=new URL(req.url,'http://localhost').searchParams;
-  const u=userFromWsToken(q.get('token')); if(!u){ws.close(1008,'auth');return}
+  const u=userFromWsToken(q.get('token'))||consumeGameTicket(q.get('gameTicket')); if(!u){ws.close(1008,'auth');return}
   ws.userId=String(u.id); wsUsers.set(String(u.id),ws); deliverPendingCallSignals(u.id,ws);
   ws.on('message',raw=>{try{const m=JSON.parse(String(raw));
     if(m.type==='snake_queue_join'){snakeTryMatch(ws,u);return}
