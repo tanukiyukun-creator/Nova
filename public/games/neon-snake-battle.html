@@ -593,6 +593,33 @@
                     setTimeout(() => finish(''), 1200);
                 });
             }
+            // Novaのゲーム一覧に埋め込まれたプレビューは、親のNovaからゲーム用チケットを受け取る。
+            if (!gameTicket && window.parent !== window) {
+                try {
+                    const ticketFromNova = await new Promise(resolve => {
+                        let settled = false;
+                        const finish = value => {
+                            if (settled) return;
+                            settled = true;
+                            window.removeEventListener('message', onTicket);
+                            resolve(String(value || ''));
+                        };
+                        const onTicket = event => {
+                            if (event.origin !== window.location.origin || event.data?.type !== 'nova-game-ticket') return;
+                            finish(event.data.ticket);
+                        };
+                        window.addEventListener('message', onTicket);
+                        window.parent.postMessage({ type: 'nova-request-game-ticket', gameId: 'neon-snake-battle' }, window.location.origin);
+                        setTimeout(() => finish(''), 1500);
+                    });
+                    if (ticketFromNova) {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('gameTicket', ticketFromNova);
+                        window.history.replaceState({}, '', url.toString());
+                        return initSharedOnlineRoom();
+                    }
+                } catch (_) {}
+            }
             // Nova本体から起動した場合はgameTicketを優先。
             // 直接URLを開いた場合でも、ログインCookieからゲーム用チケットを取得する。
             if (!gameTicket && !token) {
