@@ -444,6 +444,16 @@ const GAME_CATALOG = [
     preview: '/games/neon-danmaku-counter.html?v=20261221-5',
   },
   {
+    id: 'neon-snake-battle',
+    title: 'ネオンスネーク・バトル',
+    subtitle: 'NEON SNAKE BATTLE',
+    genre: '対戦アクション',
+    description: '光るオーブを集めてスネークを成長させ、CPU・ローカル2人・オンラインで競うネオンスネーク対戦ゲーム。',
+    status: 'available',
+    path: '/games/neon-snake-battle.html?v=20261221-1',
+    preview: '/games/neon-snake-battle.html?v=20261221-1',
+  },
+  {
     id: 'rhythm-game',
     title: '音ゲー',
     subtitle: 'RHYTHM GAME',
