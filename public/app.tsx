@@ -1329,44 +1329,12 @@ function App() {
         return;
       }
     } catch (error) {
-      // 既存のローカル互換登録へフォールバック
-      if (!/already|すでに|duplicate|存在/i.test(error.message || '')) {
-        showToast(error.message || 'サーバー登録に失敗しました。', 'error');
-        return;
-      }
+      // アカウントは必ずサーバーに保存する。ローカルだけに存在する
+      // 「幽霊アカウント」を作ると、別端末の検索・フレンド機能から見えなくなるため、
+      // サーバー登録に失敗した場合は登録を完了させない。
+      showToast(error?.message || 'サーバー登録に失敗しました。時間をおいて再試行してください。', 'error');
+      return;
     }
-
-    const fullName = `${regLastName.trim()} ${regFirstName.trim()}`;
-    const isTaniriReg = isSuperAdminAccount({
-      attendanceNumber: num,
-      grade: regGrade,
-      className: regClassName,
-      lastName: regLastName,
-      firstName: regFirstName,
-    });
-    const assignedRoles = isTaniriReg ? ['SUPER_ADMIN', 'CLASS_ADMIN'] : [];
-    const newUserId = isTaniriReg ? 'u-1' : `u-${Date.now()}`;
-    const newUserObj = {
-      id: newUserId,
-      school: regSchool,
-      grade: regGrade,
-      className: regClassName,
-      attendanceNumber: num,
-      lastName: regLastName.trim(),
-      firstName: regFirstName.trim(),
-      password: regPassword.trim(),
-      roles: assignedRoles,
-      avatarText: regLastName.trim().slice(0, 1),
-    };
-    setClassmates((prev) => [
-      ...prev,
-      { id: newUserId, school: regSchool, grade: regGrade, className: regClassName, number: num, name: fullName, password: regPassword.trim(), roles: assignedRoles, status: 'active' },
-    ]);
-    setCurrentUser(newUserObj);
-    setIsAuthenticated(true);
-    setRegPassword('');
-    setActiveTab('home');
-    showToast(`${fullName}さんを登録しました`);
   };
   // 課題の完了切替
   const toggleTask = (taskId) => {
