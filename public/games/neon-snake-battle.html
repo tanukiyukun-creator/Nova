@@ -289,7 +289,6 @@
 
         let gameState = 'menu';
         let gameMode = 'cpu';
-        const SHARED_ROOM_ID = 'GLOBAL01';
         let onlineClientId = 'player_' + Math.random().toString(36).slice(2, 8);
         let onlineChannel = null;
         let onlineMatched = false;
@@ -330,7 +329,7 @@
 
         function updateCamera() {
             if (gameMode === 'online' && (gameState === 'playing' || gameState === 'gameover')) {
-                const me = snakes.find(s => s.id === 'player1');
+                const me = gameMode === 'online' ? snakes.find(s => String(s.id)===String(onlinePlayerId)) : snakes.find(s => s.id === 'player1');
                 if (me && me.segments && me.segments[0]) {
                     const targetX = me.segments[0].x - worldWidth * 0.5;
                     const targetY = me.segments[0].y - worldHeight * 0.5;
@@ -594,10 +593,19 @@
                             onlinePlayers = Array.isArray(msg.players) ? msg.players : [];
                             const me = snakes.find(s => s.id === 'player1');
                             const mine = onlinePlayers.find(p => String(p.id) === onlinePlayerId);
-                            if (me) { me.id=onlinePlayerId; me.name=mine?.name||'あなた'; me.color=SNAKE_COLORS[(mine?.colorIndex??0)%SNAKE_COLORS.length]; }
+                            if (me) {
+                                me.id=onlinePlayerId; me.name=mine?.name||'あなた';
+                                const mineColor=(mine?.colorIndex??0)%SNAKE_COLORS.length;
+                                me.color=SNAKE_COLORS[mineColor];
+                                const spawnX=mineColor===0 ? arenaWidth*0.25 : arenaWidth*0.75;
+                                const spawnAngle=mineColor===0 ? 0 : Math.PI;
+                                me.angle=spawnAngle; me.targetAngle=spawnAngle;
+                                me.segments=[];
+                                for(let i=0;i<CONFIG.INITIAL_LENGTH;i++) me.segments.push({x:spawnX-Math.cos(spawnAngle)*i*CONFIG.SEGMENT_SPACING,y:arenaHeight*0.5-Math.sin(spawnAngle)*i*CONFIG.SEGMENT_SPACING});
+                            }
                             for (const p of onlinePlayers) {
                                 if (String(p.id)===onlinePlayerId || snakes.some(s=>String(s.id)===String(p.id))) continue;
-                                const peer=createSnake({id:String(p.id),name:p.name||'オンラインプレイヤー',x:arenaWidth*0.75,y:arenaHeight*0.5,angle:Math.PI,color:SNAKE_COLORS[(p.colorIndex??1)%SNAKE_COLORS.length],isAI:false,controlScheme:'remote'});
+                                const peer=createSnake({id:String(p.id),name:p.name||'オンラインプレイヤー',x:(p.colorIndex??1)===0?arenaWidth*0.25:arenaWidth*0.75,y:arenaHeight*0.5,angle:(p.colorIndex??1)===0?0:Math.PI,color:SNAKE_COLORS[(p.colorIndex??1)%SNAKE_COLORS.length],isAI:false,controlScheme:'remote'});
                                 snakes.push(peer);
                             }
                             controlsText.innerHTML='<div class="font-bold text-amber-300 mb-0.5">オンライン対戦中</div><div>Nova利用者同士の1対1対戦</div><div>対戦相手: '+onlinePlayers.filter(p=>String(p.id)!==onlinePlayerId).map(p=>p.name).join(', ')+'</div><div>右下でダッシュ</div>';
@@ -690,10 +698,9 @@
                 btnBoostMainLabel.textContent = 'ダッシュ';
                 btnBoostMain.className = 'boost-btn pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-500/25 border-2 border-cyan-400/70 backdrop-blur-md flex flex-col items-center justify-center text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.4)]';
             } else if (mode === 'online') {
-                initSharedOnlineRoom();
                 snakes.push(createSnake({
                     id: 'player1',
-                    name: 'あなた (' + SHARED_ROOM_ID + ')',
+                    name: 'あなた',
                     x: cx,
                     y: cy,
                     angle: 0,
