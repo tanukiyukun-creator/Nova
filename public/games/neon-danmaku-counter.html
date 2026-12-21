@@ -1006,6 +1006,33 @@
                 ctx.fillStyle = pop.color;
                 ctx.fillText(pop.text, pop.x, pop.y);
 
+}
+}
+
+  document.getElementById('btn-start')?.addEventListener('click',startMission);
+  document.getElementById('btn-retry')?.addEventListener('click',startMission);
+  document.getElementById('btn-mute')?.addEventListener('click',()=>{
+    sfx.muted=!sfx.muted;
+    const el=document.getElementById('btn-mute');
+    if(el) el.textContent=sfx.muted?'🔇 SE OFF':'🔊 SE ON';
+  });
+  document.getElementById('btn-home')?.addEventListener('click',()=>{
+    game.phase='title';
+    document.getElementById('hud')?.classList.add('hidden');
+    document.getElementById('gauge-wrap')?.classList.add('hidden');
+    document.getElementById('touch-ui')?.classList.add('hidden');
+    document.getElementById('gameover-screen')?.classList.add('hidden');
+    document.getElementById('start-screen')?.classList.remove('hidden');
+  });
+  document.getElementById('btn-parry')?.addEventListener('click',activateParry);
+  document.getElementById('btn-burst')?.addEventListener('click',activateBurst);
+  function novaGameLoop(){
+    update();
+    draw();
+    requestAnimationFrame(novaGameLoop);
+  }
+  requestAnimationFrame(novaGameLoop);
+
 // Nova game controls
 (function(){
   const back=document.getElementById('nova-game-back');
