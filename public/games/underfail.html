@@ -186,16 +186,9 @@
         .hidden {
             display: none !important;
         }
-    <style id="nova-game-controls-style">
-#nova-game-controls{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:99999;display:flex;gap:8px;pointer-events:auto;touch-action:auto}
-#nova-game-controls button{appearance:none;border:1px solid rgba(255,255,255,.24);background:rgba(8,12,24,.82);color:#fff;padding:9px 12px;border-radius:10px;font:700 13px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;touch-action:manipulation;pointer-events:auto}
-#nova-game-controls button:active{transform:scale(.96);background:rgba(30,41,59,.94)}
-</style>
-</style>
+    </style>
 </head>
 <body>
-<div id="nova-game-controls" aria-label="ゲーム操作"><button id="nova-game-back" type="button">← 戻る</button><button id="nova-game-fullscreen" type="button">⛶ 全画面</button></div>
-
     <div id="wrapper">
         <canvas id="gameCanvas"></canvas>
 
@@ -1004,53 +997,637 @@
             ctx.fillStyle = '#000000';
             ctx.beginPath();
             ctx.ellipse(-13, -18, 9, 10, -0.08, 0, Math.PI * 2);
+            ctx.fill();            ctx.beginPath();
+            ctx.ellipse(13, -18, 9, 10, 0.08, 0, Math.PI * 2);
             ctx.fill();
 
-}
+            // 鼻腔
+            ctx.beginPath();
+            ctx.moveTo(0, -10);
+            ctx.lineTo(-4.5, -1);
+            ctx.lineTo(4.5, -1);
+            ctx.closePath();
+            ctx.fill();
 
-  // ゲーム開始・操作イベント
-  document.querySelectorAll('.boss-card').forEach((card)=>{
-    card.addEventListener('click',()=>startBattle(card.dataset.boss || 'sans'));
-  });
-  document.getElementById('btn-retry-ov')?.addEventListener('click',()=>showBossSelect());
-  document.getElementById('btn-mute')?.addEventListener('click',()=>{
-    const muted=sfx.toggleMute();
-    const el=document.getElementById('btn-mute');
-    if(el) el.textContent=muted?'🔇 BGM OFF':'🔊 BGM ON';
-  });
-  document.getElementById('btn-title')?.addEventListener('click',showBossSelect);
-  function novaGameLoop(){
-    update();
-    draw();
-    requestAnimationFrame(novaGameLoop);
-  }
-  requestAnimationFrame(novaGameLoop);
+            // 光る左目（シアン＆イエローで交互に点滅）
+            const eyeFrame = Math.floor(Date.now() / 85) % 2;
+            const eyeColor = eyeFrame === 0 ? '#38bdf8' : '#fde047';
+            ctx.save();
+            ctx.fillStyle = eyeColor;
+            ctx.shadowColor = eyeColor;
+            ctx.shadowBlur = 16;
+            ctx.beginPath();
+            ctx.arc(13, -18, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(13, -18, 2.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
 
-// Nova game controls
-(function(){
-  const back=document.getElementById('nova-game-back');
-  const full=document.getElementById('nova-game-fullscreen');
-  if(back) back.addEventListener('click',function(){
-    try{if(window.history.length>1){window.history.back();return;}}catch(e){}
-    window.location.href='/';
-  });
-  async function toggleFullscreen(){
-    try{
-      if(document.fullscreenElement||document.webkitFullscreenElement){
-        if(document.exitFullscreen) await document.exitFullscreen();
-        else if(document.webkitExitFullscreen) document.webkitExitFullscreen();
-        return;
-      }
-      const target=document.documentElement;
-      if(target.requestFullscreen) await target.requestFullscreen({navigationUI:'hide'});
-      else if(target.webkitRequestFullscreen) target.webkitRequestFullscreen();
-    }catch(e){}
-  }
-  if(full) full.addEventListener('click',toggleFullscreen);
-  function sync(){if(full)full.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'⛶ 全画面解除':'⛶ 全画面';}
-  document.addEventListener('fullscreenchange',sync);
-  document.addEventListener('webkitfullscreenchange',sync);
-})();
-</script>
+            // いつも笑っている歯のライン
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.8;
+            ctx.beginPath();
+            ctx.moveTo(-22, 3);
+            ctx.quadraticCurveTo(0, 14, 22, 3);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(-20, 7);
+            ctx.quadraticCurveTo(0, 16, 20, 7);
+            ctx.stroke();
+            for (let tx = -12; tx <= 12; tx += 6) {
+                ctx.beginPath();
+                ctx.moveTo(tx, 3 + Math.abs(tx) * 0.12);
+                ctx.lineTo(tx, 12);
+                ctx.stroke();
+            }
+            ctx.restore();
+            ctx.restore();
+        }
+
+        function drawPapyrusSprite(x, y) {
+            const t = Date.now() * 0.006;
+            const bob = Math.sin(t * 1.4) * 5;
+            const wave = Math.sin(t * 1.9) * 14;
+            ctx.save();
+            ctx.translate(x, y + bob);
+
+            // なびく赤いマフラー（2層の躍動感）
+            ctx.fillStyle = '#dc2626';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(16, 6);
+            ctx.quadraticCurveTo(64, -12 + wave, 92, 16 + wave);
+            ctx.lineTo(74, 34 + wave * 0.8);
+            ctx.quadraticCurveTo(48, 18 + wave * 0.6, 14, 22);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.moveTo(14, 14);
+            ctx.quadraticCurveTo(54, 16 - wave * 0.4, 72, 46 + wave * 0.5);
+            ctx.lineTo(52, 54 + wave * 0.4);
+            ctx.quadraticCurveTo(36, 30, 10, 26);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // 骨の脚＆赤いブーツ
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.fillRect(-16, 56, 8, 22); ctx.strokeRect(-16, 56, 8, 22);
+            ctx.fillRect(8, 56, 8, 22); ctx.strokeRect(8, 56, 8, 22);
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(-24, 72, 22, 18, 6);
+            ctx.roundRect(2, 72, 22, 18, 6);
+            ctx.fill(); ctx.stroke();
+
+            // 骨盤（青いブリーフ＆金バックル）
+            ctx.fillStyle = '#2563eb';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.roundRect(-22, 42, 44, 18, 8);
+            ctx.fill(); ctx.stroke();
+            ctx.fillStyle = '#fde047';
+            ctx.fillRect(-5, 42, 10, 10);
+
+            // 骨の腕＆赤い手袋（腰に手を当てるポーズ）
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 7;
+            ctx.beginPath();
+            ctx.moveTo(-24, 16); ctx.lineTo(-44, 34); ctx.lineTo(-26, 46);
+            ctx.moveTo(24, 16); ctx.lineTo(44, 34); ctx.lineTo(26, 46);
+            ctx.stroke();
+            ctx.fillStyle = '#ef4444';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.arc(-26, 46, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(26, 46, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // バトルボディ（白＆スターマンエンブレム）
+            ctx.fillStyle = '#f8fafc';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(-24, 10, 48, 36, 10);
+            ctx.fill(); ctx.stroke();
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(0, 28, 7, 0, Math.PI * 2);
+            ctx.moveTo(-7, 28); ctx.lineTo(-14, 21);
+            ctx.moveTo(7, 28); ctx.lineTo(14, 21);
+            ctx.stroke();
+
+            // 肩当て（オレンジの丸いプロテクター）
+            ctx.fillStyle = '#f97316';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(-28, 16, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.arc(28, 16, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // 首マフラー
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.roundRect(-24, 2, 48, 15, 7);
+            ctx.fill(); ctx.stroke();
+
+            // 縦長の骸骨頭部（頬骨＆長いアゴ）
+            ctx.fillStyle = '#ffffff';
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(-20, -28);
+            ctx.quadraticCurveTo(-24, -52, 0, -52);
+            ctx.quadraticCurveTo(24, -52, 20, -28);
+            ctx.lineTo(22, -16);
+            ctx.quadraticCurveTo(18, 6, 0, 8);
+            ctx.quadraticCurveTo(-18, 6, -22, -16);
+            ctx.closePath();
+            ctx.fill(); ctx.stroke();
+
+            // 縦長の眼窩・鼻・自信満々の笑顔
+            ctx.fillStyle = '#000000';
+            ctx.beginPath();
+            ctx.ellipse(-9, -30, 4.5, 8.5, 0, 0, Math.PI * 2);
+            ctx.ellipse(9, -30, 4.5, 8.5, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(0, -20); ctx.lineTo(-4, -10); ctx.lineTo(4, -10); ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = '#000000';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(-14, -6);
+            ctx.quadraticCurveTo(0, 6, 14, -6);
+            ctx.stroke();
+            for (let tx = -8; tx <= 8; tx += 4) {
+                ctx.beginPath();
+                ctx.moveTo(tx, -4);
+                ctx.lineTo(tx, 1);
+                ctx.stroke();
+            }
+            ctx.restore();
+        }
+
+        function drawOmegaFloweySprite(x, y) {
+            const t = Date.now() * 0.004;
+            const breathe = Math.sin(t * 1.3) * 4;
+            ctx.save();
+            ctx.translate(x, y + breathe);
+
+            // Helper: 蛇腹（じゃばら）金属パイプを描画
+            const drawSegmentedPipe = (x1, y1, cx1, cy1, cx2, cy2, x2, y2, count, rBase) => {
+                for (let i = 0; i <= count; i++) {
+                    const u = i / count;
+                    const inv = 1 - u;
+                    const px = inv * inv * inv * x1 + 3 * inv * inv * u * cx1 + 3 * inv * u * u * cx2 + u * u * u * x2;
+                    const py = inv * inv * inv * y1 + 3 * inv * inv * u * cy1 + 3 * inv * u * u * cy2 + u * u * u * y2;
+                    const r = rBase + (i % 2 === 0 ? 1.5 : -1);
+                    const grad = ctx.createRadialGradient(px - r * 0.3, py - r * 0.3, 1, px, py, r);
+                    grad.addColorStop(0, '#cbd5e1');
+                    grad.addColorStop(0.55, '#64748b');
+                    grad.addColorStop(1, '#1e293b');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(px, py, r, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.strokeStyle = '#0f172a';
+                    ctx.lineWidth = 1.5;
+                    ctx.stroke();
+                }
+            };
+
+            // 1. 奥のトゲ付き緑ツタ（左右の腕・茎）
+            const drawThornyVine = (side) => {
+                const sway = Math.sin(t * 1.1 + side) * 10;
+                ctx.save();
+                ctx.strokeStyle = '#14532d';
+                ctx.lineWidth = 22;
+                ctx.lineCap = 'round';
+                ctx.beginPath();
+                ctx.moveTo(side * 60, -8);
+                ctx.bezierCurveTo(side * 120, -28 + sway, side * 145, 20 + sway, side * 165, 78);
+                ctx.stroke();
+
+                ctx.strokeStyle = '#4ade80';
+                ctx.lineWidth = 12;
+                ctx.stroke();
+
+                // トゲ
+                ctx.fillStyle = '#dc2626';
+                for (let k = 0; k < 5; k++) {
+                    const vx = side * (82 + k * 18);
+                    const vy = -6 + k * 14 + sway * 0.4;
+                    ctx.beginPath();
+                    ctx.moveTo(vx, vy - 8);
+                    ctx.lineTo(vx + side * 12, vy - 16);
+                    ctx.lineTo(vx + side * 6, vy - 2);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+                ctx.restore();
+            };
+            drawThornyVine(-1);
+            drawThornyVine(1);
+
+            // 2. 蛇腹の金属パイプ群（本家シルエット）
+            drawSegmentedPipe(-42, -26, -110, -72, -135, -18, -108, 30, 14, 7.5);
+            drawSegmentedPipe(42, -26, 110, -72, 135, -18, 108, 30, 14, 7.5);
+            drawSegmentedPipe(-38, 14, -95, 28, -90, 74, -46, 86, 12, 8);
+            drawSegmentedPipe(38, 14, 95, 28, 90, 74, 46, 86, 12, 8);
+
+            // 3. 左右のリアルな眼球（上・下の2組）
+            const drawRealEye = (ex, ey, scale, lookSpeed) => {
+                ctx.save();
+                ctx.translate(ex, ey);
+                ctx.scale(scale, scale);
+                // まぶたの縁（赤みのある皮膚）
+                ctx.fillStyle = '#9f1239';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 22, 15, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // 白目
+                ctx.fillStyle = '#f8fafc';
+                ctx.beginPath();
+                ctx.ellipse(0, 0, 18, 11, 0, 0, Math.PI * 2);
+                ctx.fill();
+                // 動く瞳（虹彩＋瞳孔）
+                const lx = Math.sin(t * lookSpeed) * 4.5;
+                const ly = Math.cos(t * lookSpeed * 0.8) * 2.5;
+                ctx.fillStyle = '#b91c1c';
+                ctx.beginPath();
+                ctx.arc(lx, ly, 6.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#09090b';
+                ctx.beginPath();
+                ctx.arc(lx, ly, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+                // ハイライト
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(lx - 2, ly - 2, 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            };
+            drawRealEye(-76, -16, 1.05, 1.7);
+            drawRealEye(76, -16, 1.05, 1.7);
+            drawRealEye(-48, 14, 0.82, 2.3);
+            drawRealEye(48, 14, 0.82, 2.3);
+
+            // 4. 中央のピンク色の異形な鼻＆下に垂れ下がる顎と牙
+            ctx.fillStyle = '#fda4af';
+            ctx.strokeStyle = '#4c0519';
+            ctx.lineWidth = 2.5;
+            // 左・右に伸びる長い顎の骨／肉
+            ctx.beginPath();
+            ctx.moveTo(-28, 14);
+            ctx.quadraticCurveTo(-40, 44, -20, 74);
+            ctx.lineTo(-10, 74);
+            ctx.lineTo(-6, 36);
+            ctx.lineTo(6, 36);
+            ctx.lineTo(10, 74);
+            ctx.lineTo(20, 74);
+            ctx.quadraticCurveTo(40, 44, 28, 14);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 鼻のパーツ（真ん中の丸み＆2つの穴）
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath();
+            ctx.ellipse(0, 12, 20, 14, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = '#4c0519';
+            ctx.beginPath();
+            ctx.ellipse(-7, 14, 4, 6, -0.25, 0, Math.PI * 2);
+            ctx.ellipse(7, 14, 4, 6, 0.25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 尖った牙
+            ctx.fillStyle = '#f8fafc';
+            for (let tx = -18; tx <= 18; tx += 9) {
+                ctx.beginPath();
+                ctx.moveTo(tx - 3.5, 34);
+                ctx.lineTo(tx, 52 + (tx === 0 ? 6 : 0));
+                ctx.lineTo(tx + 3.5, 34);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            // 5. 上部のブラウン管モニター（本体＆アンテナ）
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(-20, -68); ctx.lineTo(-38, -94);
+            ctx.moveTo(20, -68); ctx.lineTo(38, -94);
+            ctx.stroke();
+
+            const tvGrad = ctx.createLinearGradient(0, -72, 0, -2);
+            tvGrad.addColorStop(0, '#64748b');
+            tvGrad.addColorStop(0.5, '#334155');
+            tvGrad.addColorStop(1, '#0f172a');
+            ctx.fillStyle = tvGrad;
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.roundRect(-50, -70, 100, 68, 10);
+            ctx.fill();
+            ctx.stroke();
+
+            // スクリーン内部（ノイズ＋点滅する不気味な笑顔）
+            ctx.fillStyle = '#09090b';
+            ctx.fillRect(-42, -62, 84, 52);
+
+            const faceFlip = Math.floor(Date.now() / 220) % 2 === 0;
+            if (faceFlip) {
+                // 不気味な白い笑顔
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.ellipse(-18, -46, 7, 9, -0.1, 0, Math.PI * 2);
+                ctx.ellipse(18, -46, 7, 9, 0.1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(-20, -48, 4, 4);
+                ctx.fillRect(16, -48, 4, 4);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.roundRect(-24, -30, 48, 14, 4);
+                ctx.fill();
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = 2;
+                for (let sx = -16; sx <= 16; sx += 8) {
+                    ctx.beginPath();
+                    ctx.moveTo(sx, -30);
+                    ctx.lineTo(sx, -16);
+                    ctx.stroke();
+                }
+            } else {
+                // 砂嵐ノイズ
+                ctx.fillStyle = 'rgba(255,255,255,0.65)';
+                for (let ni = 0; ni < 18; ni++) {
+                    const nx = -40 + Math.random() * 80;
+                    const ny = -60 + Math.random() * 48;
+                    ctx.fillRect(nx, ny, Math.random() * 14 + 4, 2.5);
+                }
+            }
+
+            // 6. 周囲を回る6色のソウルオーブ
+            const soulColors = ['#06b6d4', '#f97316', '#3b82f6', '#a855f7', '#22c55e', '#facc15'];
+            soulColors.forEach((c, idx) => {
+                const ang = t * 0.8 + (idx * Math.PI * 2) / 6;
+                const sx = Math.cos(ang) * 146;
+                const sy = Math.sin(ang) * 56;
+                ctx.save();
+                ctx.fillStyle = c;
+                ctx.shadowColor = c;
+                ctx.shadowBlur = 12;
+                ctx.beginPath();
+                ctx.arc(sx, sy, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            });
+
+            ctx.restore();
+        }
+
+        function draw() {
+            const scale = Math.min(canvas.width / VW, canvas.height / VH);
+            const offX = (canvas.width - VW * scale) / 2;
+            const offY = (canvas.height - VH * scale) / 2;
+
+            ctx.fillStyle = '#000000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(offX + (Math.random() - 0.5) * game.shake * scale, offY + (Math.random() - 0.5) * game.shake * scale);
+            ctx.scale(scale, scale);
+
+            // 背景グリッド（Undertale風）
+            ctx.strokeStyle = game.bossId === 'flowey' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(34, 197, 94, 0.22)';
+            ctx.lineWidth = 1.5;
+            for (let gx = 40; gx < VW; gx += 60) {
+                ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, 240); ctx.stroke();
+            }
+
+            // ボス描画
+            const bx = 400 + game.bossOffsetX;
+            if (game.bossId === 'sans') drawSansSprite(bx, 134);
+            else if (game.bossId === 'papyrus') drawPapyrusSprite(bx, 132);
+            else drawOmegaFloweySprite(bx, 134);
+
+            // セリフ
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 20px "Courier New", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText(game.dialogue, 400, 248);
+
+            // バトルボックス
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 5;
+            ctx.strokeRect(box.x, box.y, box.w, box.h);
+
+            // 骨
+            for (const b of game.bones) {
+                ctx.fillStyle = b.blue ? '#38bdf8' : '#ffffff';
+                ctx.fillRect(b.x, b.y, b.w, b.h);
+            }
+
+            // 弾幕オーブ
+            for (const o of game.orbs) {
+                ctx.fillStyle = o.color;
+                ctx.beginPath(); ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2); ctx.fill();
+            }
+
+            // ブラスター
+            for (const bl of game.blasters) {
+                ctx.save();
+                ctx.translate(bl.x, bl.y);
+                ctx.rotate(bl.angle);
+                if (bl.charge > 0) {
+                    ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(bl.len, 0); ctx.stroke();
+                } else {
+                    const alpha = Math.max(0, bl.fire / 18);
+                    ctx.fillStyle = `rgba(56, 189, 248, ${alpha * 0.5})`;
+                    ctx.fillRect(0, -24, bl.len, 48);
+                    ctx.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+                    ctx.fillRect(0, -12, bl.len, 24);
+                }
+                ctx.fillStyle = '#ffffff';
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.roundRect(-22, -18, 36, 36, 10); ctx.fill(); ctx.stroke();
+                ctx.restore();
+            }
+
+            // 斬撃
+            if (game.phase === 'attack_anim' && game.slashTimer > 20) {
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 6;
+                ctx.beginPath(); ctx.moveTo(350, 75); ctx.lineTo(450, 185); ctx.stroke();
+            }
+
+            // ソウル
+            if (game.phase === 'dodge' || game.phase === 'menu') {
+                if (game.invuln % 2 === 0) drawSoul(soul.x, soul.y, soul.mode);
+            }
+
+            // 下部HUD
+            const cfg = BOSSES[game.bossId];
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 20px "Courier New", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.fillText(`LV 19   HP`, 195, 505);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(345, 486, 160, 22);
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(345, 486, 160 * (game.hp / game.maxHp), 22);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(`${game.hp} / ${game.maxHp}`, 520, 505);
+
+            ctx.font = 'bold 16px "Courier New", sans-serif';
+            ctx.textAlign = 'center';
+            if (game.phase === 'menu') {
+                ctx.fillStyle = '#f59e0b';
+                ctx.fillText(`[Z/Enter] FIGHT    [X] HEAL (残り ${game.heals})`, 400, 545);
+            } else {
+                ctx.fillStyle = '#94a3b8';
+                ctx.fillText(`${cfg.name}  TURN ${game.turn} / ${cfg.maxTurns}`, 400, 545);
+            }
+
+            // ポップアップ
+            for (const p of game.popups) {
+                ctx.fillStyle = p.color;
+                ctx.font = '900 22px "Courier New", sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(p.text, p.x, p.y);
+            }
+
+            ctx.restore();
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        // イベント接続
+        document.querySelectorAll('.boss-card').forEach(btn => {
+            btn.addEventListener('click', () => {
+                sfx.init();
+                startBattle(btn.dataset.boss);
+            });
+        });
+        document.getElementById('btn-retry-ov').addEventListener('click', () => {
+            sfx.init();
+            startBattle(game.bossId);
+        });
+        document.getElementById('btn-restart').addEventListener('click', () => {
+            sfx.init();
+            startBattle(game.bossId);
+        });
+        document.getElementById('btn-title').addEventListener('click', showBossSelect);
+        document.getElementById('btn-mute').addEventListener('click', (e) => {
+            sfx.init();
+            const m = sfx.toggleMute();
+            e.target.textContent = m ? '🔇 BGM OFF' : '🔊 BGM ON';
+        });
+
+        window.onload = () => {
+            loop();
+        };
+    </script>
+
+    <style id="nova-game-controls-style">
+        #nova-game-controls {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            z-index: 9999;
+            pointer-events: none;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        #nova-game-controls button {
+            pointer-events: auto;
+            appearance: none;
+            border: 1px solid rgba(255,255,255,.55);
+            border-radius: 999px;
+            background: rgba(0,0,0,.82);
+            color: #fff;
+            padding: 7px 12px;
+            min-height: 34px;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+        #nova-game-controls button:active { transform: scale(.96); }
+        @media (max-width: 700px) {
+            #nova-game-controls button { padding: 8px 10px; font-size: 11px; }
+        }
+        body.nova-game-preview #nova-game-controls {
+            left: auto;
+            right: 10px;
+            transform: none;
+        }
+    </style>
+    <div id="nova-game-controls" aria-label="Novaゲーム操作">
+        <button id="nova-game-back" type="button">← Novaに戻る</button>
+        <button id="nova-game-fullscreen" type="button">⛶ 全画面</button>
+    </div>
+    <script id="nova-game-controls-script">
+        (() => {
+            const back = document.getElementById('nova-game-back');
+            const fullscreen = document.getElementById('nova-game-fullscreen');
+            if (!back || !fullscreen) return;
+            if (window.self !== window.top) document.body.classList.add('nova-game-preview');
+
+            back.addEventListener('click', () => {
+                if (window.history.length > 1) window.history.back();
+                else window.location.href = '/';
+            });
+
+            const updateFullscreenLabel = () => {
+                const active = document.fullscreenElement || document.webkitFullscreenElement;
+                fullscreen.textContent = active ? '⛶ 全画面解除' : '⛶ 全画面';
+            };
+
+            fullscreen.addEventListener('click', async () => {
+                try {
+                    const active = document.fullscreenElement || document.webkitFullscreenElement;
+                    if (active) {
+                        if (document.exitFullscreen) await document.exitFullscreen();
+                        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                    } else {
+                        const root = document.documentElement;
+                        if (root.requestFullscreen) await root.requestFullscreen();
+                        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+                    }
+                } catch (_) {}
+                updateFullscreenLabel();
+            });
+            document.addEventListener('fullscreenchange', updateFullscreenLabel);
+            document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
+        })();
+    </script>
+
 </body>
 </html>
