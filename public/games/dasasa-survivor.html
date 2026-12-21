@@ -1005,7 +1005,8 @@
                 ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
                 ctx.fill();
                 // ダサいグラサン＆ヒゲ風サバイバー
-<script id="nova-game-controls-script">
+
+// Nova game controls
 (function(){
   const back=document.getElementById('nova-game-back');
   const full=document.getElementById('nova-game-fullscreen');
@@ -1023,7 +1024,6 @@
       const target=document.documentElement;
       if(target.requestFullscreen) await target.requestFullscreen({navigationUI:'hide'});
       else if(target.webkitRequestFullscreen) target.webkitRequestFullscreen();
-      else if(target.webkitEnterFullscreen) target.webkitEnterFullscreen();
     }catch(e){}
   }
   if(full) full.addEventListener('click',toggleFullscreen);
