@@ -998,3 +998,257 @@
         let rank = "C";
         if (acc >= 96) rank = "S";
         else if (acc >= 90) rank = "A";
+        else if (acc >= 80) rank = "B";
+
+        document.getElementById("rankBadge").textContent = rank;
+        document.getElementById("resScore").textContent = String(score);
+        document.getElementById("resMaxCombo").textContent = String(maxCombo);
+        document.getElementById("resPG").textContent = `${counts.perfect} / ${counts.great}`;
+        document.getElementById("resGM").textContent = `${counts.good} / ${counts.miss}`;
+        resultModal.classList.add("open");
+      }
+
+      function resizeAndDraw() {
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        const laneW = w / LANES;
+        const hitY = h - 58;
+
+        for (let lane = 0; lane < LANES; lane++) {
+          const x = lane * laneW;
+          ctx.fillStyle = lane % 2 === 0 ? "rgba(255,255,255,.025)" : "rgba(255,255,255,.045)";
+          ctx.fillRect(x, 0, laneW, h);
+
+          ctx.strokeStyle = "rgba(148,163,184,.18)";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+
+          if (laneFlash[lane] > 0) {
+            ctx.fillStyle = `rgba(255,255,255,${0.12 * laneFlash[lane]})`;
+            ctx.fillRect(x, 0, laneW, h);
+          }
+        }
+
+        ctx.fillStyle = "rgba(255,255,255,.12)";
+        ctx.fillRect(0, hitY - 2, w, 4);
+
+        for (let lane = 0; lane < LANES; lane++) {
+          ctx.fillStyle = LANE_COLORS[lane];
+          ctx.globalAlpha = 0.9;
+          ctx.fillRect(lane * laneW + 6, hitY + 8, laneW - 12, 8);
+          ctx.globalAlpha = 1;
+          ctx.font = "800 18px system-ui";
+          ctx.textAlign = "center";
+          ctx.fillText(KEY_LABELS[lane], lane * laneW + laneW / 2, h - 18);
+        }
+
+        const travel = DIFFICULTIES[currentDiff].travelBase / speedMult;
+        for (const note of chart) {
+          if (note.hit || note.missed) continue;
+          const dt = note.time - songTime;
+          const y = hitY - (dt / travel) * (hitY + 30);
+          if (y < -35 || y > h + 25) continue;
+
+          const x = note.lane * laneW + 7;
+          const width = laneW - 14;
+          ctx.fillStyle = LANE_COLORS[note.lane];
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = LANE_COLORS[note.lane];
+          ctx.fillRect(x, y - 10, width, 20);
+          ctx.shadowBlur = 0;
+          ctx.fillStyle = "rgba(255,255,255,.7)";
+          ctx.fillRect(x + 3, y - 7, width - 6, 3);
+        }
+
+        if (judgePopup.alpha > 0) {
+          ctx.globalAlpha = judgePopup.alpha;
+          ctx.fillStyle = judgePopup.color;
+          ctx.font = "900 24px system-ui";
+          ctx.textAlign = "center";
+          ctx.fillText(judgePopup.text, w / 2, h * 0.42 + judgePopup.yOffset);
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function frame(ts) {
+        if (lastFrameTs == null) lastFrameTs = ts;
+        const dt = Math.min(0.05, (ts - lastFrameTs) / 1000);
+        lastFrameTs = ts;
+
+        if (isPlaying) {
+          songTime += dt * speedMult;
+          if (!useCustomAudio) synth.scheduleAhead(songTime);
+
+          for (const note of chart) {
+            if (!note.hit && !note.missed && songTime - note.time > 0.19) {
+              note.missed = true;
+              counts.miss += 1;
+              combo = 0;
+            }
+          }
+
+          if (songTime >= durationSec) {
+            songTime = durationSec;
+            openResultModal();
+          }
+        }
+
+        for (let i = 0; i < LANES; i++) {
+          laneFlash[i] = Math.max(0, laneFlash[i] - dt * 4);
+        }
+        if (judgePopup.alpha > 0) {
+          judgePopup.alpha = Math.max(0, judgePopup.alpha - dt * 2.4);
+          judgePopup.yOffset -= dt * 20;
+        }
+
+        updateHud();
+        resizeAndDraw();
+        requestAnimationFrame(frame);
+      }
+
+      function handleKey(e) {
+        if (e.repeat) return;
+        const key = String(e.key || "").toLowerCase();
+        const index = KEYS.indexOf(key);
+        if (index !== -1) {
+          e.preventDefault();
+          triggerLaneInput(index);
+        }
+      }
+
+      window.addEventListener("keydown", handleKey, { passive: false });
+
+      canvas.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        const lane = Math.max(0, Math.min(LANES - 1, Math.floor((e.clientX - rect.left) / (rect.width / LANES))));
+        triggerLaneInput(lane);
+      }, { passive: false });
+
+      diffButtons.forEach((btn) => {
+        btn.addEventListener("click", () => switchDifficulty(btn.dataset.diff));
+      });
+
+      playBtn.addEventListener("click", () => {
+        if (isPlaying) pausePlayback();
+        else startPlayback();
+      });
+
+      restartBtn.addEventListener("click", restartSong);
+
+      retryBtn.addEventListener("click", () => {
+        resultModal.classList.remove("open");
+        restartSong();
+        startPlayback();
+      });
+
+      autoBtn.addEventListener("click", () => {
+        autoPlay = !autoPlay;
+        autoBtn.textContent = `AUTO: ${autoPlay ? "ON" : "OFF"}`;
+        autoBtn.classList.toggle("active-toggle", autoPlay);
+      });
+
+      recordBtn.addEventListener("click", () => {
+        recordMode = !recordMode;
+        recActions.style.display = recordMode ? "flex" : "none";
+        recordBtn.textContent = `REC: ${recordMode ? "ON" : "OFF"}`;
+        recordBtn.classList.toggle("record-toggle", recordMode);
+        if (recordMode) restartSong();
+      });
+
+      undoRecBtn.addEventListener("click", () => {
+        if (!recordMode) return;
+        const i = chart.length - 1;
+        if (i >= 0) {
+          chart.splice(i, 1);
+          updateHud();
+        }
+      });
+
+      resetChartBtn.addEventListener("click", () => {
+        chart = buildChart(currentDiff, durationSec);
+        restartSong();
+      });
+
+      exportChartBtn.addEventListener("click", () => {
+        const data = JSON.stringify(chart.map(n => ({ time: n.time, lane: n.lane })), null, 2);
+        const blob = new Blob([data], { type: "application/json" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = `nova-rhythm-${currentDiff}.json`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      });
+
+      importChartInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!Array.isArray(parsed)) throw new Error("譜面形式が不正です");
+            chart = parsed
+              .filter(n => Number.isFinite(Number(n.time)) && Number.isInteger(Number(n.lane)) && Number(n.lane) >= 0 && Number(n.lane) < LANES)
+              .map(n => ({ time: Number(n.time), lane: Number(n.lane), hit: false, missed: false }))
+              .sort((a,b) => a.time - b.time);
+            restartSong();
+          } catch (err) {
+            alert("譜面JSONを読み込めませんでした");
+          }
+        };
+        reader.readAsText(file);
+      });
+
+      speedSlider.addEventListener("input", () => {
+        speedMult = Number(speedSlider.value);
+        speedLabel.textContent = `${speedMult.toFixed(2)}x`;
+      });
+
+      offsetSlider.addEventListener("input", () => {
+        offsetMs = Number(offsetSlider.value);
+        offsetLabel.textContent = `${offsetMs}ms`;
+      });
+
+      audioFileInput.addEventListener("change", (e) => {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        if (customAudioUrl) URL.revokeObjectURL(customAudioUrl);
+        customAudioUrl = URL.createObjectURL(file);
+        customAudio = new Audio(customAudioUrl);
+        customAudio.preload = "auto";
+        useCustomAudio = true;
+        customAudio.addEventListener("loadedmetadata", () => {
+          durationSec = Math.max(1, Number(customAudio.duration) || DEFAULT_DURATION);
+          chart = buildChart(currentDiff, durationSec);
+          sourceLabel.textContent = `音源: ${file.name}`;
+          restartSong();
+        });
+      });
+
+      // AUTOは実際のノーツを自動入力
+      function autoTick() {
+        if (autoPlay && isPlaying) {
+          const target = songTime + offsetMs / 1000;
+          for (const n of chart) {
+            if (!n.hit && !n.missed && Math.abs(n.time - target) <= 0.025) {
+              triggerLaneInput(n.lane);
+            }
+          }
+        }
+        requestAnimationFrame(autoTick);
+      }
+
+      syncDifficultyBadges();
+      updateHud();
+      requestAnimationFrame(frame);
+      requestAnimationFrame(autoTick);
+    })();
+  </script>
+</body>
+</html>
