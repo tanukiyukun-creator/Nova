@@ -8,7 +8,7 @@
 <link rel="icon" href="/icon.svg?v=13" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/icon.svg?v=13">
 <title>Nova</title>
-<link rel="stylesheet" href="/styles.css?v=20261221-1">
+<link rel="stylesheet" href="/styles.css?v=20261221-2">
 <link rel="stylesheet" href="/role.css?v=20261208">
 <script src="https://cdn.tailwindcss.com"></script>
 <script>
@@ -49,7 +49,7 @@ tailwind.config = {
 (async () => {
   const app = document.getElementById('app');
   try {
-    const response = await fetch('/app.tsx?v=20261221-1', { cache: 'no-store' });
+    const response = await fetch('/app.tsx?v=20261221-2', { cache: 'no-store' });
     if (!response.ok) throw new Error('app.tsx の読み込みに失敗しました: HTTP ' + response.status);
     const source = await response.text();
     const result = Babel.transform(source, {
