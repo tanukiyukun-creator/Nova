@@ -448,9 +448,9 @@ const GAME_CATALOG = [
     title: 'ネオンスネーク・バトル',
     subtitle: 'NEON SNAKE BATTLE',
     genre: '対戦アクション',
-    description: '光るオーブを集めてスネークを成長させ、CPU・ローカル2人・オンラインで競うネオンスネーク対戦ゲーム。',
+    description: '光るオーブを集めて成長し、Nova利用者同士で1対1オンライン対戦をするネオンスネークゲーム。',
     status: 'available',
-    path: '/games/neon-snake-battle.html?v=20261221-2',
+    path: '/games/neon-snake-battle.html?v=20261221-3',
     preview: '/games/neon-snake-battle.html?v=20261221-2',
   },
   {
