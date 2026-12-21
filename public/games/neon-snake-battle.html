@@ -188,7 +188,7 @@
                 </button>
                 <button id="btnModeOnline" class="neon-btn neon-btn-amber w-full py-4 px-6 rounded-2xl text-white font-black text-base sm:text-lg tracking-wide cursor-pointer flex items-center justify-center gap-2">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    インターネット対戦（共通ルーム: GLOBAL01）
+                    オンライン対戦（Nova利用者と1対1）
                 </button>
             </div>
 
@@ -292,6 +292,10 @@
         const SHARED_ROOM_ID = 'GLOBAL01';
         let onlineClientId = 'player_' + Math.random().toString(36).slice(2, 8);
         let onlineChannel = null;
+        let onlineMatched = false;
+        let onlineRoomId = null;
+        let onlinePlayerId = null;
+        let onlinePlayers = [];
         let lastOnlineSyncAt = 0;
         let animationId = null;
 
@@ -571,69 +575,61 @@
         }
 
         function initSharedOnlineRoom() {
+            onlineMatched = false; onlineRoomId = null; onlinePlayerId = null; onlinePlayers = [];
+            try { if (onlineChannel) onlineChannel.close(); } catch (_) {}
+            onlineChannel = null;
+            let token = ''; try { token = localStorage.getItem('nova_api_token') || ''; } catch (_) {}
+            if (!token) { showErrorFallback(new Error('Novaにログインしてからオンライン対戦を開始してください。')); return; }
             try {
-                if (onlineChannel) {
-                    onlineChannel.close();
-                    onlineChannel = null;
-                }
-                if (typeof BroadcastChannel !== 'undefined') {
-                    onlineChannel = new BroadcastChannel('neon_snake_room_' + SHARED_ROOM_ID);
-                    onlineChannel.onmessage = (event) => {
-                        const msg = event.data;
-                        if (!msg || msg.room !== SHARED_ROOM_ID || msg.senderId === onlineClientId) return;
-                        if (msg.type === 'state' && msg.snake) {
-                            const existing = snakes.find(s => s.id === msg.snake.id);
-                            if (existing) {
-                                existing.segments = Array.isArray(msg.snake.segments) && msg.snake.segments.length ? msg.snake.segments : existing.segments;
-                                existing.angle = typeof msg.snake.angle === 'number' ? msg.snake.angle : existing.angle;
-                                existing.score = typeof msg.snake.score === 'number' ? msg.snake.score : existing.score;
-                                existing.alive = msg.snake.alive !== false;
-                                existing.lastSeen = performance.now();
-                            } else if (gameState === 'playing' && gameMode === 'online') {
-                                const peerColor = SNAKE_COLORS[snakes.length % SNAKE_COLORS.length];
-                                const peerSnake = createSnake({
-                                    id: msg.snake.id,
-                                    name: msg.snake.name || 'オンラインプレイヤー',
-                                    x: worldWidth * 0.5,
-                                    y: worldHeight * 0.5,
-                                    angle: msg.snake.angle || 0,
-                                    color: peerColor,
-                                    isAI: false,
-                                    controlScheme: 'remote'
-                                });
-                                peerSnake.segments = msg.snake.segments || peerSnake.segments;
-                                peerSnake.score = msg.snake.score || 0;
-                                peerSnake.lastSeen = performance.now();
-                                snakes.push(peerSnake);
+                const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                onlineChannel = new WebSocket(protocol + '//' + location.host + '/?token=' + encodeURIComponent(token));
+                onlineChannel.addEventListener('open', () => onlineChannel.send(JSON.stringify({type:'snake_queue_join'})));
+                onlineChannel.addEventListener('message', (event) => {
+                    try {
+                        const msg = JSON.parse(event.data);
+                        if (msg.type === 'snake_queued') {
+                            controlsText.innerHTML = '<div class="font-bold text-amber-300 mb-0.5">オンライン対戦</div><div>対戦相手を探しています…</div><div class="text-slate-400">Nova利用者同士の1対1対戦です。</div>';
+                        } else if (msg.type === 'snake_match') {
+                            onlineMatched = true; onlineRoomId = msg.roomId; onlinePlayerId = String(msg.playerId);
+                            onlinePlayers = Array.isArray(msg.players) ? msg.players : [];
+                            const me = snakes.find(s => s.id === 'player1');
+                            const mine = onlinePlayers.find(p => String(p.id) === onlinePlayerId);
+                            if (me) { me.id=onlinePlayerId; me.name=mine?.name||'あなた'; me.color=SNAKE_COLORS[(mine?.colorIndex??0)%SNAKE_COLORS.length]; }
+                            for (const p of onlinePlayers) {
+                                if (String(p.id)===onlinePlayerId || snakes.some(s=>String(s.id)===String(p.id))) continue;
+                                const peer=createSnake({id:String(p.id),name:p.name||'オンラインプレイヤー',x:arenaWidth*0.75,y:arenaHeight*0.5,angle:Math.PI,color:SNAKE_COLORS[(p.colorIndex??1)%SNAKE_COLORS.length],isAI:false,controlScheme:'remote'});
+                                snakes.push(peer);
                             }
+                            controlsText.innerHTML='<div class="font-bold text-amber-300 mb-0.5">オンライン対戦中</div><div>Nova利用者同士の1対1対戦</div><div>対戦相手: '+onlinePlayers.filter(p=>String(p.id)!==onlinePlayerId).map(p=>p.name).join(', ')+'</div><div>右下でダッシュ</div>';
+                        } else if (msg.type === 'snake_state' && msg.playerId) {
+                            const id=String(msg.playerId); if(id===String(onlinePlayerId)) return;
+                            const existing=snakes.find(s=>String(s.id)===id);
+                            if(existing) {
+                                if(Array.isArray(msg.snake?.segments)&&msg.snake.segments.length) existing.segments=msg.snake.segments;
+                                if(typeof msg.snake?.angle==='number') existing.angle=msg.snake.angle;
+                                if(typeof msg.snake?.score==='number') existing.score=msg.snake.score;
+                                if(typeof msg.snake?.targetLength==='number') existing.targetLength=msg.snake.targetLength;
+                                existing.alive=msg.snake?.alive!==false; existing.lastSeen=performance.now();
+                            }
+                        } else if (msg.type === 'snake_leave' && msg.playerId) {
+                            const remote=snakes.find(s=>String(s.id)===String(msg.playerId));
+                            if(remote){remote.alive=false;remote.deathReason='対戦相手が退出しました';}
+                            checkGameOver();
                         }
-                    };
-                }
-            } catch (_) {}
+                    } catch (_) {}
+                });
+                onlineChannel.addEventListener('close', () => {
+                    if(gameMode==='online' && gameState==='playing' && !onlineMatched) controlsText.innerHTML='<div class="font-bold text-rose-300 mb-0.5">オンライン接続が切れました</div><div>タイトルへ戻って、もう一度開始してください。</div>';
+                });
+            } catch(err) { showErrorFallback(err); }
         }
 
         function broadcastOnlineState() {
-            if (gameMode !== 'online' || gameState !== 'playing') return;
-            const now = performance.now();
-            if (now - lastOnlineSyncAt < 65) return;
-            lastOnlineSyncAt = now;
-            const me = snakes.find(s => s.id === 'player1');
-            if (!me || !onlineChannel) return;
-            try {
-                onlineChannel.postMessage({
-                    room: SHARED_ROOM_ID,
-                    senderId: onlineClientId,
-                    type: 'state',
-                    snake: {
-                        id: onlineClientId,
-                        name: me.name,
-                        angle: me.angle,
-                        score: me.score,
-                        alive: me.alive,
-                        segments: me.segments.slice(0, 40)
-                    }
-                });
-            } catch (_) {}
+            if(gameMode!=='online'||gameState!=='playing'||!onlineMatched) return;
+            const now=performance.now(); if(now-lastOnlineSyncAt<65)return; lastOnlineSyncAt=now;
+            const me=snakes.find(s=>String(s.id)===String(onlinePlayerId));
+            if(!me||!onlineChannel||onlineChannel.readyState!==WebSocket.OPEN)return;
+            try { onlineChannel.send(JSON.stringify({type:'snake_state',roomId:onlineRoomId,snake:{name:me.name,angle:me.angle,score:me.score,alive:me.alive,targetLength:me.targetLength,segments:me.segments.slice(0,40)}})); } catch (_) {}
         }
 
         function initGame(mode) {
@@ -706,29 +702,9 @@
                     controlScheme: 'cpu_player'
                 }));
 
-                // 共通オンラインルーム内のボットたち（広い5倍マップに配置）
-                const onlineBots = ['BOT-アーク', 'BOT-ルナ', 'BOT-ゼクス', 'BOT-ソラ', 'BOT-レイ', 'BOT-キオ'];
-                for (let i = 0; i < onlineBots.length; i++) {
-                    const spawnAngle = (i / onlineBots.length) * Math.PI * 2;
-                    const dist = Math.min(bounds.width, bounds.height) * 0.28;
-                    const sx = Math.max(pad, Math.min(bounds.width - pad, cx + Math.cos(spawnAngle) * dist));
-                    const sy = Math.max(pad, Math.min(bounds.height - pad, cy + Math.sin(spawnAngle) * dist));
-                    snakes.push(createSnake({
-                        id: `online_bot_${i}`,
-                        name: onlineBots[i],
-                        x: sx,
-                        y: sy,
-                        angle: spawnAngle + Math.PI,
-                        color: SNAKE_COLORS[i % SNAKE_COLORS.length],
-                        isAI: true
-                    }));
-                }
-
-                controlsText.innerHTML = `
-                    <div class="font-bold text-amber-300 mb-0.5">共通オンラインルーム: ${SHARED_ROOM_ID}</div>
-                    <div>• 自分中心の視点＆広大な5倍マップ！</div>
-                    <div>• ボットや他プレイヤーと対戦・右下でダッシュ</div>
-                `;
+                controlsText.innerHTML = '<div class="font-bold text-amber-300 mb-0.5">オンライン対戦</div><div>• Nova利用者同士の1対1対戦</div><div>• 対戦相手が見つかるまで待機します</div><div>• 右下でダッシュ</div>';
+                onlineMatched = false; onlineRoomId = null; onlinePlayerId = null;
+                initSharedOnlineRoom();
                 splitGuide.classList.add('hidden');
                 btnBoostP1.classList.add('hidden');
                 btnBoostMainLabel.textContent = 'ダッシュ';
@@ -812,7 +788,7 @@
 
         function checkGameOver() {
             if (gameMode === 'cpu' || gameMode === 'online') {
-                const player = snakes.find(s => s.id === 'player1');
+                const player = gameMode === 'online' ? snakes.find(s => String(s.id)===String(onlinePlayerId)) : snakes.find(s => s.id === 'player1');
                 const aliveSnakes = snakes.filter(s => s.alive);
 
                 if (!player || !player.alive) {
@@ -1009,6 +985,7 @@
         function updateGame() {
             if (gameState !== 'playing') return;
 
+            if (gameMode === 'online' && !onlineMatched) { updateCamera(); return; }
             const bounds = getBounds();
             const pad = Math.max(2, CONFIG.WORLD_PADDING);
 
@@ -1118,7 +1095,7 @@
             const orbDensityBase = gameMode === 'online' ? arenaWidth * arenaHeight : worldWidth * worldHeight;
             const maxOrbsCap = gameMode === 'online' ? 240 : CONFIG.ORB_COUNT;
             const targetOrbs = Math.max(40, Math.min(maxOrbsCap, Math.floor(orbDensityBase / 14000)));
-            if (orbs.length < targetOrbs && Math.random() < 0.35) {
+            if (gameMode !== 'online' && orbs.length < targetOrbs && Math.random() < 0.35) {
                 spawnOrb();
             }
 
@@ -1150,7 +1127,7 @@
 
             rankingList.innerHTML = sorted.map((s, idx) => {
                 const statusClass = s.alive ? 'opacity-100' : 'opacity-40 line-through';
-                const highlight = s.id === 'player1' ? 'bg-white/10 ring-1 ring-cyan-400/50' : '';
+                const highlight = (gameMode==='online' ? String(s.id)===String(onlinePlayerId) : s.id==='player1') ? 'bg-white/10 ring-1 ring-cyan-400/50' : '';
                 return `
                     <li class="flex items-center justify-between px-2 py-1 rounded-lg ${highlight} ${statusClass}">
                         <div class="flex items-center gap-2 min-w-0">
@@ -1593,6 +1570,8 @@
         setupBoostButton(btnBoostMain, 'main');
 
         function returnToTitle() {
+            try { if(onlineChannel){ onlineChannel.send(JSON.stringify({type:'snake_leave',roomId:onlineRoomId})); onlineChannel.close();} } catch (_) {}
+            onlineChannel=null; onlineMatched=false; onlineRoomId=null; onlinePlayerId=null; onlinePlayers=[];
             gameState = 'menu';
             activePointers.clear();
             startScreen.classList.remove('hidden');
