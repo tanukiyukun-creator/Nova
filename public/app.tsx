@@ -443,8 +443,7 @@ const GAME_CATALOG = [
     path: '/games/neon-danmaku-counter.html',
     preview: '/games/neon-danmaku-counter.html',
   },
-  // 次回アップデートでここへ新しいゲームを追加
-]  {
+  {
     id: 'rhythm-game',
     title: '音ゲー',
     subtitle: 'RHYTHM GAME',
@@ -454,7 +453,7 @@ const GAME_CATALOG = [
     path: '/games/rhythm-game.html',
     preview: '/games/rhythm-game.html',
   },
-;
+];
 
 const INITIAL_FRIEND_REQUESTS = [];
 
