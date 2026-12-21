@@ -1743,7 +1743,29 @@ function App() {
     const loadAdminUsers = async () => {
       setAdminUsersLoading(true);
       try {
-        const data = await apiRequest('/api/school/users');
+        let data;
+        try {
+          data = await apiRequest('/api/school/users');
+        } catch (firstError) {
+          // 既存端末に残った古い/失効したトークンを、新しいサーバーセッションへ更新して再試行。
+          if (!currentUser?.password) throw firstError;
+          const login = await apiRequest('/api/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              schoolName: currentUser.school,
+              grade: currentUser.grade,
+              className: currentUser.className,
+              attendanceNo: String(currentUser.attendanceNumber || ''),
+              lastName: currentUser.lastName,
+              firstName: currentUser.firstName,
+              password: currentUser.password,
+            }),
+          });
+          if (!login?.token) throw firstError;
+          setApiToken(login.token);
+          if (login.user) setCurrentUser((prev) => ({ ...prev, ...login.user, password: prev.password }));
+          data = await apiRequest('/api/school/users');
+        }
         if (cancelled || !Array.isArray(data)) return;
         const mapped = data.map((u) => ({
           id: u.id,
@@ -1771,7 +1793,7 @@ function App() {
         }
         setClassmates(uniqueMapped);
       } catch (error) {
-        showToast('サーバーのアカウント一覧を取得できませんでした', 'error');
+        showToast(error?.message || 'サーバーのアカウント一覧を取得できませんでした', 'error');
       } finally {
         if (!cancelled) setAdminUsersLoading(false);
       }
