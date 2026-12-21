@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ダササバイバー</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: #050814;
+            color: #f8fafc;
+            font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Meiryo", sans-serif;
+            overflow: hidden;
+        }
+        #wrapper {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #hud {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            pointer-events: none;
+            z-index: 20;
+        }
+        .hud-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        .pill {
+            background: rgba(15, 23, 42, 0.85);
+            border: 2px solid rgba(125, 211, 252, 0.45);
+            border-radius: 999px;
+            padding: 6px 13px;
+            font-size: 13px;
+            font-weight: 800;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+        #dash-status {
+            color: #fde047;
+        }
+        button.pill {
+            pointer-events: auto;
+            cursor: pointer;
+        }
+        button.pill:active {
+            transform: scale(0.95);
+        }
+        #xp-bar-wrap {
+            position: fixed;
+            top: calc(max(12px, env(safe-area-inset-top)) + 44px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(460px, 84vw);
+            height: 10px;
+            background: rgba(30, 41, 59, 0.9);
+            border: 1.5px solid rgba(148, 163, 184, 0.5);
+            border-radius: 999px;
+            overflow: hidden;
+            z-index: 20;
+            pointer-events: none;
+        }
+        #xp-bar-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #38bdf8, #a855f7, #fde047);
+            transition: width 0.12s ease-out;
+        }
+        #touch-joy {
+            position: fixed;
+            bottom: max(18px, env(safe-area-inset-bottom));
+            left: max(18px, env(safe-area-inset-left));
+            width: 124px;
+            height: 124px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.12);
+            border: 2px solid rgba(125, 211, 252, 0.45);
+            z-index: 22;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #touch-knob {
+            width: 48px;
+            height: 48px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.65);
+            border: 2px solid #ffffff;
+            transform: translate(0px, 0px);
+        }
+        #btn-dash {
+            position: fixed;
+            bottom: max(22px, env(safe-area-inset-bottom));
+            right: max(20px, env(safe-area-inset-right));
+            width: 84px;
+            height: 84px;
+            border-radius: 999px;
+            background: linear-gradient(180deg, rgba(244, 114, 182, 0.45) 0%, rgba(168, 85, 247, 0.55) 100%);
+            border: 3px solid #f5d0fe;
+            color: #ffffff;
+            font-size: 14px;
+            font-weight: 900;
+            box-shadow: 0 8px 22px rgba(168, 85, 247, 0.35);
+            z-index: 22;
+            cursor: pointer;
+        }
+        #btn-dash:active {
+            transform: scale(0.93);
+        }
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.88);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 18px;
+            z-index: 30;
+            text-align: center;
+        }
+        .card {
+            background: #0f172a;
+            border: 3px solid #38bdf8;
+            border-radius: 24px;
+            padding: 22px 24px;
+            max-width: 520px;
+            width: 100%;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+        }
+        .card h1 {
+            margin: 0 0 8px;
+            font-size: 26px;
+            color: #7dd3fc;
+        }
+        .card p {
+            margin: 0 0 16px;
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.6;
+        }
+        .btn-primary {
+            background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 16px;
+            padding: 13px 26px;
+            font-size: 17px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #1e3a8a;
+        }
+        .btn-primary:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #1e3a8a;
+        }
+        .upgrade-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            text-align: left;
+        }
+        .upgrade-btn {
+            background: #1e293b;
+            border: 2px solid #38bdf8;
+            border-radius: 16px;
+            padding: 12px 16px;
+            color: #f8fafc;
+            cursor: pointer;
+            transition: transform 0.08s ease, background-color 0.12s ease;
+        }
+        .upgrade-btn:hover {
+            background: #273752;
+            transform: translateY(-2px);
+        }
+        .upgrade-title {
+            font-size: 15px;
+            font-weight: 900;
+            color: #fde047;
+        }
+        .upgrade-desc {
+            font-size: 12px;
+            color: #cbd5e1;
+            margin-top: 3px;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="wrapper">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="hud" class="hidden">
+            <div class="hud-group">
+                <div class="pill">LV <span id="hud-lv" style="color:#fde047;">1</span></div>
+                <div class="pill">HP <span id="hud-hp" style="color:#4ade80;">100</span></div>
+                <div class="pill">撃破 <span id="hud-kills" style="color:#7dd3fc;">0</span></div>
+                <div class="pill">TIME <span id="hud-time" style="color:#f472b6;">00:00</span></div>
+                <div class="pill">DASH <span id="dash-status">READY</span></div>
+            </div>
+            <div class="hud-group">
+                <button id="btn-sound" class="pill" type="button">🔊 SE ON</button>
+                <button id="btn-title" class="pill" type="button">⌂ タイトル</button>
+            </div>
+        </div>
+
+        <div id="xp-bar-wrap" class="hidden">
+            <div id="xp-bar-fill"></div>
+        </div>
+
+        <div id="touch-joy" class="hidden">
+            <div id="touch-knob"></div>
+        </div>
+        <button id="btn-dash" class="hidden" type="button">⚡ DASH</button>
+
+        <div id="start-overlay" class="overlay">
+            <div class="card">
+                <div style="font-size:42px;">🕶️🪩💫</div>
+                <h1>ダササバイバー</h1>
+                <p>
+                    四方八方から押し寄せるモンスターの大群を、自動で放たれる<b>ダサい回転オーブ</b>・<b>チカチカ光線</b>・<b>シアン衝撃波</b>でなぎ倒せ！<br>
+                    EXPやマグネットを集めてレベルアップし、ダサ無双スキルを強化しよう。<br>
+                    操作：<b>WASD / 矢印キー</b> または <b>左下のバーチャルスティック</b> ／ <b>Space / Shift / DASHボタン</b> で無敵ダッシュ
+                </p>
+                <button id="btn-start" class="btn-primary" type="button">サバイバル開始！</button>
+            </div>
+        </div>
+
+        <div id="levelup-overlay" class="overlay hidden">
+            <div class="card">
+                <h1>✨ LEVEL UP！スキル選択</h1>
+                <p>次の無双強化を1つ選んでください</p>
+                <div id="upgrade-list" class="upgrade-list"></div>
+            </div>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <div class="card">
+                <h1 style="color:#f87171;">GAME OVER</h1>
+                <p id="result-text">生存時間 00:00 / 撃破数 0</p>
+                <button id="btn-retry" class="btn-primary" type="button">もう一度サバイバル！</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * サウンド効果（外部音声なし・Web Audio API）
+         */
+        class SurvivorAudio {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) this.ctx = new AC();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch (_) {}
+            }
+            play(freq1, freq2, dur, type = 'square', vol = 0.06) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const o = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(freq1, now);
+                if (freq2 !== freq1) {
+                    o.frequency.exponentialRampToValueAtTime(Math.max(40, freq2), now + dur);
+                }
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                o.connect(g);
+                g.connect(this.ctx.destination);
+                o.start(now);
+                o.stop(now + dur + 0.01);
+            }
+            kill() { this.play(420, 820, 0.08, 'square', 0.05); }
+            blaster() { this.play(560, 95, 0.22, 'sawtooth', 0.08); }
+            shockwave() { this.play(260, 75, 0.18, 'triangle', 0.09); }
+            dash() { this.play(320, 960, 0.14, 'triangle', 0.08); }
+            magnet() { this.play(660, 1320, 0.18, 'sine', 0.08); }
+            levelup() {
+                [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+                    setTimeout(() => this.play(f, f * 1.05, 0.12, 'square', 0.06), i * 65);
+                });
+            }
+            hit() { this.play(170, 60, 0.12, 'sawtooth', 0.09); }
+        }
+        const audio = new SurvivorAudio();
+
+        /**
+         * キャンバス＆入力
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let viewW = 1280;
+        let viewH = 720;
+
+        function resize() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            viewW = window.innerWidth;
+            viewH = window.innerHeight;
+            canvas.width = Math.max(1, Math.floor(viewW * dpr));
+            canvas.height = Math.max(1, Math.floor(viewH * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const keys = { left: false, right: false, up: false, down: false };
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) e.preventDefault();
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+            if ((e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+                triggerDash();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        });
+
+        // バーチャルスティック
+        const joyEl = document.getElementById('touch-joy');
+        const knobEl = document.getElementById('touch-knob');
+        let joyActive = false;
+        let joyVec = { x: 0, y: 0 };
+
+        function updateJoystick(clientX, clientY) {
+            const rect = joyEl.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const maxR = 38;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+            joyVec.x = dist > 6 ? dx / maxR : 0;
+            joyVec.y = dist > 6 ? dy / maxR : 0;
+        }
+        function resetJoystick() {
+            joyActive = false;
+            joyVec.x = 0;
+            joyVec.y = 0;
+            knobEl.style.transform = 'translate(0px, 0px)';
+        }
+        joyEl.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            audio.init();
+            joyActive = true;
+            updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        joyEl.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (joyActive) updateJoystick(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+        joyEl.addEventListener('touchend', resetJoystick, { passive: false });
+        joyEl.addEventListener('touchcancel', resetJoystick, { passive: false });
+
+        /**
+         * ゲーム状態
+         */
+        const state = {
+            mode: 'title', // 'title' | 'playing' | 'levelup' | 'gameover'
+            elapsed: 0,
+            kills: 0,
+            level: 1,
+            xp: 0,
+            nextXp: 8,
+            spawnTimer: 0,
+            blasterTimer: 0,
+            shockTimer: 0,
+            invuln: 0,
+            shake: 0,
+            dashTimer: 0,
+            dashCooldown: 0,
+            magnetPullTimer: 0,
+            player: {
+                x: 640,
+                y: 360,
+                r: 16,
+                hp: 100,
+                maxHp: 100,
+                speed: 4.3,
+                orbitAngle: 0,
+                orbCount: 3,
+                orbRadius: 86,
+                orbSpeed: 0.065,
+                orbDamage: 1,
+                beamCount: 2,
+                shockRadius: 170,
+                pickupRadius: 155
+            },
+            enemies: [],
+            gems: [],
+            pickups: [],
+            beams: [],
+            waves: [],
+            particles: [],
+            popups: []
+        };
+
+        const UPGRADE_POOL = [
+            {
+                id: 'more_orbs',
+                title: '🪩 ダサい回転オーブ＋2個',
+                desc: '周囲を回るネオンオーブを増やして近接＆中距離の敵をなぎ倒す',
+                apply: () => { state.player.orbCount += 2; state.player.orbRadius += 8; }
+            },
+            {
+                id: 'fast_orbs',
+                title: '🌀 オーブの高速回転＆威力UP',
+                desc: 'オーブの回転速度とダメージがアップし、硬い敵も粉砕しやすくなる',
+                apply: () => { state.player.orbSpeed += 0.024; state.player.orbDamage += 1; }
+            },
+            {
+                id: 'more_beams',
+                title: '🔦 チカチカ光線 増設',
+                desc: '定期的に放たれるダサい光線の本数を増やす',
+                apply: () => { state.player.beamCount = Math.min(8, state.player.beamCount + 2); }
+            },
+            {
+                id: 'big_shockwave',
+                title: '⚡ シアン衝撃波 拡大＆短縮',
+                desc: '周囲の敵を吹き飛ばす衝撃波を広く＆高頻度にする',
+                apply: () => { state.player.shockRadius += 45; state.shockTimer = Math.max(0, state.shockTimer - 35); }
+            },
+            {
+                id: 'magnet_range',
+                title: '🧲 EXP吸引範囲 拡大',
+                desc: '離れたEXPジェムを引き寄せる磁力範囲を大きく広げる',
+                apply: () => { state.player.pickupRadius += 75; }
+            },
+            {
+                id: 'heal_and_speed',
+                title: '💙 移動速度UP＆HP全回復',
+                desc: '素早く敵の群れをすり抜けてHPを最大まで回復する',
+                apply: () => { state.player.speed += 0.7; state.player.hp = state.player.maxHp; }
+            }
+        ];
+
+        function addPopup(x, y, text, color = '#fde047') {
+            state.popups.push({ x, y, text, color, life: 36 });
+        }
+
+        function spawnParticles(x, y, color, count = 8, speed = 3.5) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = (0.35 + Math.random() * 0.75) * speed;
+                state.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    r: 3 + Math.random() * 4,
+                    color,
+                    life: 22 + Math.floor(Math.random() * 14)
+                });
+            }
+        }
+
+        function getMoveVector() {
+            let mx = joyVec.x;
+            let my = joyVec.y;
+            if (keys.left) mx -= 1;
+            if (keys.right) mx += 1;
+            if (keys.up) my -= 1;
+            if (keys.down) my += 1;
+            const len = Math.hypot(mx, my);
+            if (len > 1) { mx /= len; my /= len; }
+            if (len < 0.08) return { x: 1, y: 0, hasInput: false };
+            return { x: mx, y: my, hasInput: true };
+        }
+
+        function triggerDash() {
+            if (state.mode !== 'playing') return;
+            if (state.dashCooldown > 0 || state.dashTimer > 0) return;
+            audio.init();
+            audio.dash();
+            const mv = getMoveVector();
+            state.player.dashVx = mv.x * 13.5;
+            state.player.dashVy = mv.y * 13.5;
+            state.dashTimer = 11;
+            state.dashCooldown = 55;
+            state.invuln = Math.max(state.invuln, 16);
+            state.shake = Math.max(state.shake, 4);
+            spawnParticles(state.player.x, state.player.y, '#f472b6', 10, 4.5);
+            addPopup(state.player.x, state.player.y - 22, '⚡ DASH!', '#f5d0fe');
+            syncHud();
+        }
+
+        function startGame() {
+            audio.init();
+            state.mode = 'playing';
+            state.elapsed = 0;
+            state.kills = 0;
+            state.level = 1;
+            state.xp = 0;
+            state.nextXp = 8;
+            state.spawnTimer = 0;
+            state.blasterTimer = 90;
+            state.shockTimer = 110;
+            state.invuln = 0;
+            state.shake = 0;
+            state.dashTimer = 0;
+            state.dashCooldown = 0;
+            state.magnetPullTimer = 0;
+            state.player = {
+                x: viewW / 2,
+                y: viewH / 2,
+                r: 16,
+                hp: 100,
+                maxHp: 100,
+                speed: 4.3,
+                orbitAngle: 0,
+                orbCount: 3,
+                orbRadius: 86,
+                orbSpeed: 0.065,
+                orbDamage: 1,
+                beamCount: 2,
+                shockRadius: 170,
+                pickupRadius: 155,
+                dashVx: 0,
+                dashVy: 0
+            };
+            state.enemies = [];
+            state.gems = [];
+            state.pickups = [];
+            state.beams = [];
+            state.waves = [];
+            state.particles = [];
+            state.popups = [];
+
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('levelup-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('xp-bar-wrap').classList.remove('hidden');
+            document.getElementById('touch-joy').classList.remove('hidden');
+            document.getElementById('btn-dash').classList.remove('hidden');
+            syncHud();
+        }
+
+        function syncHud() {
+            document.getElementById('hud-lv').textContent = state.level;
+            document.getElementById('hud-hp').textContent = Math.max(0, Math.ceil(state.player.hp));
+            document.getElementById('hud-kills').textContent = state.kills;
+            const sec = Math.floor(state.elapsed / 60);
+            const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+            const ss = String(sec % 60).padStart(2, '0');
+            document.getElementById('hud-time').textContent = `${mm}:${ss}`;
+            document.getElementById('xp-bar-fill').style.width = `${Math.min(100, (state.xp / state.nextXp) * 100)}%`;
+            const dashEl = document.getElementById('dash-status');
+            if (dashEl) {
+                dashEl.textContent = state.dashCooldown > 0 ? `${Math.ceil(state.dashCooldown / 60 * 10) / 10}s` : 'READY';
+                dashEl.style.color = state.dashCooldown > 0 ? '#94a3b8' : '#fde047';
+            }
+        }
+
+        function spawnEnemyWave() {
+            const difficultyScale = 1 + state.elapsed / 1800;
+            const count = Math.min(7, 2 + Math.floor(state.elapsed / 540));
+            for (let i = 0; i < count; i++) {
+                const edge = Math.floor(Math.random() * 4);
+                let x = 0, y = 0;
+                if (edge === 0) { x = Math.random() * viewW; y = -24; }
+                else if (edge === 1) { x = viewW + 24; y = Math.random() * viewH; }
+                const roll = Math.random();
+                const tank = roll < 0.2;
+                const runner = !tank && roll < 0.42;
+                state.enemies.push({
+                    x, y,
+                    r: tank ? 21 : (runner ? 12 : 14),
+                    hp: (tank ? 4 : 1) * Math.ceil(difficultyScale),
+                    speed: (tank ? 1.2 : (runner ? 3.2 : 1.9 + Math.random() * 0.9)) * Math.min(1.55, 0.95 + state.elapsed / 3600),
+                    color: tank ? '#a855f7' : (runner ? '#fb923c' : '#ef4444'),
+                    hitFlash: 0
+                });
+            }
+        }
+
+        function fireBlasters() {
+            audio.blaster();
+            state.shake = Math.max(state.shake, 7);
+            const p = state.player;
+            for (let i = 0; i < p.beamCount; i++) {
+                const ang = (Math.PI * 2 * i) / p.beamCount + state.elapsed * 0.04;
+                const bx = p.x + Math.cos(ang) * 140;
+                const by = p.y + Math.sin(ang) * 140;
+                const aim = Math.atan2(p.y - by, p.x - bx);
+                state.beams.push({
+                    x: bx,
+                    y: by,
+                    angle: aim,
+                    len: Math.max(viewW, viewH) * 1.4,
+                    life: 22,
+                    maxLife: 22
+                });
+            }
+        }
+
+        function triggerShockwave() {
+            audio.shockwave();
+            state.shake = Math.max(state.shake, 5);
+            const p = state.player;
+            state.waves.push({
+                x: p.x,
+                y: p.y,
+                r: 18,
+                maxR: p.shockRadius,
+                life: 18,
+                maxLife: 18
+            });
+            for (let i = state.enemies.length - 1; i >= 0; i--) {
+                const e = state.enemies[i];
+                const d = Math.hypot(e.x - p.x, e.y - p.y);
+                if (d <= p.shockRadius + e.r) {
+                    const pushAng = Math.atan2(e.y - p.y, e.x - p.x);
+                    e.x += Math.cos(pushAng) * 34;
+                    e.y += Math.sin(pushAng) * 34;
+                    e.hp -= 1;
+                    if (e.hp <= 0) {
+                        killEnemy(i);
+                    }
+                }
+            }
+        }
+
+        function killEnemy(index) {
+            const e = state.enemies[index];
+            if (!e) return;
+            audio.kill();
+            state.kills++;
+            spawnParticles(e.x, e.y, e.color, 9);
+            state.gems.push({ x: e.x, y: e.y, val: e.r > 16 ? 3 : 1 });
+            if (Math.random() < 0.08 && state.pickups.length < 4) {
+                state.pickups.push({
+                    x: e.x,
+                    y: e.y,
+                    kind: Math.random() < 0.65 ? 'magnet' : 'heal'
+                });
+            }
+            state.enemies.splice(index, 1);
+        }
+
+        function openLevelUp() {
+            state.mode = 'levelup';
+            audio.levelup();
+            const shuffled = [...UPGRADE_POOL].sort(() => Math.random() - 0.5).slice(0, 3);
+            const list = document.getElementById('upgrade-list');
+            list.innerHTML = '';
+            shuffled.forEach((up) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'upgrade-btn';
+                btn.innerHTML = `<div class="upgrade-title">${up.title}</div><div class="upgrade-desc">${up.desc}</div>`;
+                btn.addEventListener('click', () => {
+                    up.apply();
+                    state.level++;
+                    state.xp = Math.max(0, state.xp - state.nextXp);
+                    state.nextXp = Math.round(state.nextXp * 1.38 + 4);
+                    document.getElementById('levelup-overlay').classList.add('hidden');
+                    state.mode = 'playing';
+                    syncHud();
+                });
+                list.appendChild(btn);
+            });
+            document.getElementById('levelup-overlay').classList.remove('hidden');
+        }
+
+        function update() {
+            if (state.mode !== 'playing') return;
+            state.elapsed++;
+            if (state.invuln > 0) state.invuln--;
+            if (state.shake > 0) state.shake *= 0.85;
+            if (state.dashCooldown > 0) {
+                state.dashCooldown--;
+                if (state.dashCooldown % 6 === 0) syncHud();
+            }
+            if (state.magnetPullTimer > 0) state.magnetPullTimer--;
+
+            state.popups.forEach(pop => {
+                pop.y -= 1.1;
+                pop.life--;
+            });
+            state.popups = state.popups.filter(pop => pop.life > 0);
+
+            const p = state.player;
+            const mv = getMoveVector();
+
+            if (state.dashTimer > 0) {
+                state.dashTimer--;
+                p.x += p.dashVx;
+                p.y += p.dashVy;
+                if (state.dashTimer % 2 === 0) spawnParticles(p.x, p.y, '#38bdf8', 3, 2.5);
+                if (state.dashTimer === 0) syncHud();
+            } else {
+                const moveX = mv.hasInput ? mv.x : 0;
+                const moveY = mv.hasInput ? mv.y : 0;
+                p.x += moveX * p.speed;
+                p.y += moveY * p.speed;
+            }
+            p.x = Math.max(24, Math.min(viewW - 24, p.x));
+            p.y = Math.max(24, Math.min(viewH - 24, p.y));
+            p.orbitAngle += p.orbSpeed;
+
+            // 敵スポーン
+            state.spawnTimer--;
+            if (state.spawnTimer <= 0) {
+                spawnEnemyWave();
+                state.spawnTimer = Math.max(22, 62 - Math.floor(state.elapsed / 300));
+            }
+
+            // 光線＆衝撃波
+            state.blasterTimer--;
+            if (state.blasterTimer <= 0) {
+                fireBlasters();
+                state.blasterTimer = 145;
+            }
+
+            state.shockTimer--;
+            if (state.shockTimer <= 0) {
+                triggerShockwave();
+                state.shockTimer = 165;
+            }
+
+            // 旋回するオーブの当たり判定
+            const orbPositions = [];
+            for (let b = 0; b < p.orbCount; b++) {
+                const a = p.orbitAngle + (Math.PI * 2 * b) / p.orbCount;
+                orbPositions.push({
+                    x: p.x + Math.cos(a) * p.orbRadius,
+                    y: p.y + Math.sin(a) * p.orbRadius,
+                    r: 13
+                });
+            }
+
+            for (let i = state.enemies.length - 1; i >= 0; i--) {
+                const e = state.enemies[i];
+                if (e.hitFlash > 0) e.hitFlash--;
+                const ang = Math.atan2(p.y - e.y, p.x - e.x);
+                e.x += Math.cos(ang) * e.speed;
+                e.y += Math.sin(ang) * e.speed;
+
+                let defeated = false;
+                for (const bp of orbPositions) {
+                    if (Math.hypot(e.x - bp.x, e.y - bp.y) < e.r + bp.r) {
+                        e.hp -= p.orbDamage;
+                        e.hitFlash = 5;
+                        e.x -= Math.cos(ang) * 14;
+                        e.y -= Math.sin(ang) * 14;
+                        if (e.hp <= 0) {
+                            killEnemy(i);
+                            defeated = true;
+                        }
+                        break;
+                    }
+                }
+                if (defeated) continue;
+
+                // プレイヤーとの接触判定
+                if (Math.hypot(e.x - p.x, e.y - p.y) < e.r + p.r - 2) {
+                    if (state.invuln <= 0) {
+                        p.hp -= 12;
+                        state.invuln = 36;
+                        state.shake = Math.max(state.shake, 9);
+                        audio.hit();
+                        spawnParticles(p.x, p.y, '#f87171', 10);
+                        syncHud();
+                        if (p.hp <= 0) {
+                            state.mode = 'gameover';
+                            document.getElementById('hud').classList.add('hidden');
+                            document.getElementById('xp-bar-wrap').classList.add('hidden');
+                            document.getElementById('touch-joy').classList.add('hidden');
+                            document.getElementById('btn-dash').classList.add('hidden');
+                            const sec = Math.floor(state.elapsed / 60);
+                            const mm = String(Math.floor(sec / 60)).padStart(2, '0');
+                            const ss = String(sec % 60).padStart(2, '0');
+                            document.getElementById('result-text').textContent = `生存時間 ${mm}:${ss} / 撃破数 ${state.kills}`;
+                            document.getElementById('gameover-overlay').classList.remove('hidden');
+                            return;
+                        }
+                    }
+                }
+            }
+
+            // 光線ビーム判定
+            for (let i = state.beams.length - 1; i >= 0; i--) {
+                const bl = state.beams[i];
+                bl.life--;
+                const dx = Math.cos(bl.angle);
+                const dy = Math.sin(bl.angle);
+                const steps = 12;
+                for (let s = 1; s <= steps; s++) {
+                    const dist = (bl.len / steps) * s;
+                    const px = bl.x + dx * dist;
+                    const py = bl.y + dy * dist;
+                    for (let ei = state.enemies.length - 1; ei >= 0; ei--) {
+                        const e = state.enemies[ei];
+                        if (Math.hypot(e.x - px, e.y - py) < e.r + 22) {
+                            e.hp -= p.orbDamage * 2;
+                            e.hitFlash = 6;
+                            if (e.hp <= 0) {
+                                killEnemy(ei);
+                            }
+                        }
+                    }
+                }
+                if (bl.life <= 0) {
+                    state.beams.splice(i, 1);
+                }
+            }
+
+            // 衝撃波リング更新
+            for (let i = state.waves.length - 1; i >= 0; i--) {
+                const w = state.waves[i];
+                w.r += (w.maxR - w.r) * 0.25;
+                w.life--;
+                if (w.life <= 0) {
+                    state.waves.splice(i, 1);
+                }
+            }
+
+            // マグネット＆回復アイテム回収
+            for (let i = state.pickups.length - 1; i >= 0; i--) {
+                const pk = state.pickups[i];
+                if (Math.hypot(p.x - pk.x, p.y - pk.y) < p.r + 16) {
+                    if (pk.kind === 'magnet') {
+                        audio.magnet();
+                        state.magnetPullTimer = 180;
+                        addPopup(p.x, p.y - 24, '🧲 全EXP吸引！', '#38bdf8');
+                        spawnParticles(pk.x, pk.y, '#38bdf8', 12, 4);
+                    } else {
+                        audio.magnet();
+                        p.hp = Math.min(p.maxHp, p.hp + 25);
+                        addPopup(p.x, p.y - 24, '💚 HP+25', '#4ade80');
+                        spawnParticles(pk.x, pk.y, '#4ade80', 12, 4);
+                        syncHud();
+                    }
+                    state.pickups.splice(i, 1);
+                }
+            }
+
+            // EXPジェム回収
+            for (let i = state.gems.length - 1; i >= 0; i--) {
+                const g = state.gems[i];
+                const dx = p.x - g.x;
+                const dy = p.y - g.y;
+                const dist = Math.hypot(dx, dy);
+                const pullRange = state.magnetPullTimer > 0 ? Math.max(viewW, viewH) : p.pickupRadius;
+                const pullSpeed = state.magnetPullTimer > 0 ? 11.5 : 6.2;
+                if (dist < pullRange) {
+                    g.x += (dx / Math.max(1, dist)) * pullSpeed;
+                    g.y += (dy / Math.max(1, dist)) * pullSpeed;
+                }
+                if (dist < p.r + 12) {
+                    state.xp += g.val;
+                    state.gems.splice(i, 1);
+                    syncHud();
+                    if (state.xp >= state.nextXp) {
+                        openLevelUp();
+                        return;
+                    }
+                }
+            }
+
+            // パーティクル更新
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const pt = state.particles[i];
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.r *= 0.95;
+                pt.life--;
+                if (pt.life <= 0 || pt.r < 0.4) state.particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.save();
+            const sx = (Math.random() - 0.5) * state.shake;
+            const sy = (Math.random() - 0.5) * state.shake;
+            ctx.translate(sx, sy);
+
+            // 背景＆ダサいグリッド
+            ctx.fillStyle = '#050814';
+            ctx.fillRect(-20, -20, viewW + 40, viewH + 40);
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.10)';
+            ctx.lineWidth = 1;
+            const gridSize = 48;
+            const offsetX = (state.elapsed * 0.4) % gridSize;
+            const offsetY = (state.elapsed * 0.25) % gridSize;
+            for (let x = -offsetX; x < viewW; x += gridSize) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, viewH); ctx.stroke();
+            }
+            for (let y = -offsetY; y < viewH; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(viewW, y); ctx.stroke();
+            }
+
+            // 衝撃波リング
+            for (const w of state.waves) {
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, w.life / w.maxLife);
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 5;
+                ctx.beginPath();
+                ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // 光線ビーム
+            for (const bl of state.beams) {
+                const alpha = Math.max(0, bl.life / bl.maxLife);
+                ctx.save();
+                ctx.translate(bl.x, bl.y);
+                ctx.rotate(bl.angle);
+                ctx.globalAlpha = alpha * 0.45;
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(0, -20, bl.len, 40);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, -8, bl.len, 16);
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.roundRect(-16, -15, 28, 30, 8);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // プレイヤー＆旋回するダサいオーブ
+            if (state.mode !== 'title') {
+                const p = state.player;
+                for (let b = 0; b < p.orbCount; b++) {
+                    const a = p.orbitAngle + (Math.PI * 2 * b) / p.orbCount;
+                    const bx = p.x + Math.cos(a) * p.orbRadius;
+                    const by = p.y + Math.sin(a) * p.orbRadius;
+                    ctx.save();
+                    ctx.translate(bx, by);
+                    ctx.rotate(a);
+                    ctx.fillStyle = b % 2 === 0 ? '#f472b6' : '#fde047';
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(-5, -2, 10, 4);
+                    ctx.restore();
+                }
+
+                ctx.save();
+                if (state.invuln > 0 && state.invuln % 2 === 0) ctx.globalAlpha = 0.45;
+                ctx.fillStyle = '#2563eb';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+                // ダサいグラサン＆ヒゲ風サバイバー
