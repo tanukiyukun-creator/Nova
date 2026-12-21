@@ -433,6 +433,16 @@ const GAME_CATALOG = [
     path: '/games/dasasa-survivor.html',
     preview: '/games/dasasa-survivor.html',
   },
+  {
+    id: 'neon-danmaku-counter',
+    title: 'ネオン弾幕カウンター',
+    subtitle: 'DANMAKU COUNTER',
+    genre: '弾幕アクション',
+    description: '迫るネオン弾幕をかわし、PARRYで敵弾を弾き返してカウンターゲージを溜め、超レーザーバーストで敵群を一掃する弾幕アクションゲーム。',
+    status: 'available',
+    path: '/games/neon-danmaku-counter.html',
+    preview: '/games/neon-danmaku-counter.html',
+  },
   // 次回アップデートでここへ新しいゲームを追加
 ];
 
