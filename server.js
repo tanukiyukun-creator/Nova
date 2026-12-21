@@ -10,7 +10,7 @@ import {fileURLToPath} from 'url';
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express(); const server=createServer(app); const wss=new WebSocketServer({server,path:'/ws'});
-app.use(express.json({limit:'8mb'})); app.use(express.static(path.join(__dirname,'public')));
+app.use(express.json({limit:'8mb'}));
 const DATA_DIR=process.env.NOVA_DATA_DIR||path.join(__dirname,'data-store');
 fs.mkdirSync(DATA_DIR,{recursive:true});
 const DB=process.env.NOVA_DB_PATH||path.join(DATA_DIR,'db.json');
@@ -259,6 +259,7 @@ function auth(req,res,next){
     req.user=db.users.find(x=>String(x.id)===resolvedId);
     if(!req.user||req.user.banned)throw 0;
     ensureUserSchoolIdentity(db,req.user);
+    setSessionCookie(res,req.user);
     next();
   }catch{res.status(401).json({error:'認証が必要です'})}
 }
@@ -1181,6 +1182,15 @@ app.post('/api/games/session',auth,(req,res)=>{
   if(String(req.body?.gameId||'')!=='neon-snake-battle')return res.status(400).json({error:'ゲームセッションを発行できません'});
   res.json({ticket:issueGameTicket(req.user)});
 });
+app.get('/games/neon-snake-battle.html',(req,res,next)=>{
+  if(String(req.query?.gameTicket||'')) return next();
+  const u=userFromWsToken(getAuthTokenFromRequest(req));
+  if(!u) return next();
+  const ticket=issueGameTicket(u);
+  const url=new URL(req.originalUrl,'http://nova.local');
+  url.searchParams.set('gameTicket',ticket);
+  res.redirect(302,url.pathname+url.search);
+});
 const snakeQueue = [];
 const snakeRooms = new Map();
 const snakePlayerRooms = new Map();
@@ -1203,6 +1213,7 @@ wss.on('connection',(ws,req)=>{
   ws.on('close',()=>{snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'disconnected');if(wsUsers.get(String(u.id))===ws)wsUsers.delete(String(u.id))});
 });
 
+app.use(express.static(path.join(__dirname,'public')));
 
 const PORT=Number(process.env.PORT||3000);
 server.listen(PORT,'0.0.0.0',()=>console.log('NOVA_SERVER_LISTENING',PORT));
