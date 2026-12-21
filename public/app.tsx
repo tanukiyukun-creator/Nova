@@ -1745,9 +1745,12 @@ function App() {
       try {
         let data;
         try {
+          // まず現在のトークンを /api/me でサーバー側の正本ユーザーへ同期する。
+          const me = await apiRequest('/api/me');
+          if (me) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(me), password: prev.password }));
           data = await apiRequest('/api/school/users');
         } catch (firstError) {
-          // 既存端末に残った古い/失効したトークンを、新しいサーバーセッションへ更新して再試行。
+          // トークンが失効している場合だけ、保存済み認証情報で再ログインして再試行。
           if (!currentUser?.password) throw firstError;
           const login = await apiRequest('/api/login', {
             method: 'POST',
@@ -1763,7 +1766,7 @@ function App() {
           });
           if (!login?.token) throw firstError;
           setApiToken(login.token);
-          if (login.user) setCurrentUser((prev) => ({ ...prev, ...login.user, password: prev.password }));
+          if (login.user) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
           data = await apiRequest('/api/school/users');
         }
         if (cancelled || !Array.isArray(data)) return;
