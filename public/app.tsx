@@ -459,8 +459,8 @@ const GAME_CATALOG = [
     genre: '対戦アクション',
     description: '光るオーブを集めて成長し、Nova利用者同士で1対1オンライン対戦をするネオンスネークゲーム。',
     status: 'available',
-    path: '/games/neon-snake-battle.html?v=20261221-4',
-    preview: '/games/neon-snake-battle.html?v=20261221-4',
+    path: '/games/neon-snake-battle.html?v=20261221-5',
+    preview: '/games/neon-snake-battle.html?v=20261221-5',
   },
   {
     id: 'rhythm-game',
@@ -672,10 +672,32 @@ function App() {
 
     if (game.id === 'neon-snake-battle') {
       try {
-        const session = await apiRequest('/api/games/session', {
-          method: 'POST',
-          body: JSON.stringify({ gameId: game.id }),
-        });
+        let session;
+        try {
+          session = await apiRequest('/api/games/session', {
+            method: 'POST',
+            body: JSON.stringify({ gameId: game.id }),
+          });
+        } catch (firstError) {
+          if (!currentUser?.password) throw firstError;
+          const login = await apiRequest('/api/login', {
+            method: 'POST',
+            body: JSON.stringify({
+              schoolName: currentUser.school,
+              grade: currentUser.grade,
+              className: currentUser.className,
+              attendanceNo: String(currentUser.attendanceNumber || ''),
+              lastName: currentUser.lastName,
+              firstName: currentUser.firstName,
+              password: currentUser.password,
+            }),
+          });
+          if (login?.token) setApiToken(login.token);
+          session = await apiRequest('/api/games/session', {
+            method: 'POST',
+            body: JSON.stringify({ gameId: game.id }),
+          });
+        }
         const url = new URL(game.path, window.location.origin);
         if (session?.ticket) url.searchParams.set('gameTicket', session.ticket);
         window.location.href = url.toString();
