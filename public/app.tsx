@@ -413,6 +413,16 @@ const GAME_CATALOG = [
     preview: '/games/broken-throat-action.html',
   },
 
+  {
+    id: 'underfail-3-boss-battle',
+    title: 'UNDERFAIL',
+    subtitle: '3 BOSS BATTLE',
+    genre: '2Dバトル',
+    description: 'サンズ・パピルス・フラウィから相手を選び、3体それぞれ異なる攻撃パターンを攻略するUNDERFAILバトルゲーム。',
+    status: 'available',
+    path: '/games/underfail.html',
+    preview: '/games/underfail.html',
+  },
   // 次回アップデートでここへ新しいゲームを追加
 ];
 
