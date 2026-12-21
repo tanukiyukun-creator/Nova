@@ -64,6 +64,15 @@ const API_TOKEN_KEY = 'nova_api_token';
 const getApiToken = () => {
   try { return localStorage.getItem(API_TOKEN_KEY) || ''; } catch { return ''; }
 };
+window.addEventListener('message', (event) => {
+  if (event.origin !== window.location.origin) return;
+  if (event.data?.type !== 'nova-request-api-token') return;
+  const token = getApiToken();
+  try {
+    event.source?.postMessage({ type: 'nova-api-token', token }, event.origin);
+  } catch {}
+});
+
 const setApiToken = (token) => {
   try {
     if (token) localStorage.setItem(API_TOKEN_KEY, token);
