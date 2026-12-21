@@ -24,7 +24,7 @@ function migrateLegacyFile(target,legacy){
 }
 migrateLegacyFile(DB,path.join(__dirname,'db.json'));
 migrateLegacyFile(DIRECT_DB,path.join(__dirname,'direct-messages.json'));
-const empty={users:[],schools:[],messages:[],classTalks:[],talks:[],friends:[],friendRequests:[],posts:[],events:[],tasks:[],taskCompletions:[],schedules:[],scheduleChanges:[],elections:[],notifications:[],calls:[]};
+const empty={users:[],schools:[],messages:[],classTalks:[],talks:[],friends:[],friendRequests:[],posts:[],events:[],tasks:[],taskCompletions:[],schedules:[],scheduleChanges:[],elections:[],notifications:[],calls:[],userAliases:{}};
 const SCHOOL_STARTER=['早稲田大学高等学院','早稲田実業学校高等部','慶應義塾高等学校','開成高等学校','筑波大学附属高等学校','東京学芸大学附属高等学校','日比谷高等学校','浦和高等学校','浦和第一女子高等学校','川越高等学校','川越女子高等学校','川越東高等学校','熊谷高等学校','山村学園高等学校','山村国際高等学校','大宮高等学校','所沢高等学校','春日部高等学校','越谷北高等学校','栄東高等学校','淑徳与野高等学校','明治大学付属明治高等学校','青山学院高等部','中央大学附属高等学校','立教新座高等学校'];
 const {Pool}=pg;
 let persistentPool=null;
@@ -35,8 +35,72 @@ const DATABASE_URL=String(process.env.DATABASE_URL||process.env.NOVA_DATABASE_UR
 
 function normalizeDb(db){
   const out=db&&typeof db==='object'?db:{};
-  for(const k of Object.keys(empty)) if(!Array.isArray(out[k])) out[k]=[];
+  for(const k of Object.keys(empty)){
+    if(k==='userAliases'){
+      if(!out.userAliases||typeof out.userAliases!=='object'||Array.isArray(out.userAliases))out.userAliases={};
+    }else if(!Array.isArray(out[k])) out[k]=[];
+  }
+  dedupeExactUsers(out);
   return out;
+}
+function normalizeIdentityText(value){
+  return String(value??'').normalize('NFKC').replace(/\u3000/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+}
+function dedupeExactUsers(db){
+  const users=Array.isArray(db.users)?db.users:[];
+  const kept=[];
+  const byKey=new Map();
+  const aliases=db.userAliases&&typeof db.userAliases==='object'?db.userAliases:{};
+  let changed=false;
+  for(const user of users){
+    const key=[
+      normalizeIdentityText(user.schoolId||user.schoolName),
+      normalizeIdentityText(user.grade),
+      normalizeIdentityText(user.className),
+      normalizeIdentityText(user.attendanceNo),
+      normalizeIdentityText(user.lastName),
+      normalizeIdentityText(user.firstName)
+    ].join('|');
+    const existing=byKey.get(key);
+    if(!existing){
+      byKey.set(key,user);
+      kept.push(user);
+      continue;
+    }
+    // 同じ学校・学年・クラス・出席番号・氏名の重複登録だけを統合する。
+    // 異なる氏名の同一出席番号は別人の可能性があるため削除しない。
+    const preferred = (hasRole(user,'SUPER_ADMIN') && !hasRole(existing,'SUPER_ADMIN')) ? user : existing;
+    const removed = preferred===user ? existing : user;
+    byKey.set(key,preferred);
+    if(preferred!==existing){
+      const idx=kept.indexOf(existing);
+      if(idx>=0)kept[idx]=preferred;
+    }
+    aliases[String(removed.id)]=String(preferred.id);
+    changed=true;
+  }
+  if(!changed){
+    db.userAliases=aliases;
+    return false;
+  }
+  const resolve=idValue=>{
+    let current=String(idValue??''),guard=0;
+    while(aliases[current]&&aliases[current]!==current&&guard++<20)current=String(aliases[current]);
+    return current;
+  };
+  const remapArrayField=(items,field)=>{
+    for(const item of items||[]) if(item&&item[field]!=null)item[field]=resolve(item[field]);
+  };
+  remapArrayField(db.friendRequests,'from'); remapArrayField(db.friendRequests,'to');
+  for(const f of db.friends||[]){f.a=resolve(f.a);f.b=resolve(f.b)}
+  for(const t of db.classTalks||[]){if(Array.isArray(t.memberIds))t.memberIds=[...new Set(t.memberIds.map(resolve))]}
+  for(const t of db.talks||[]){if(Array.isArray(t.memberIds))t.memberIds=[...new Set(t.memberIds.map(resolve))];if(Array.isArray(t.removedMemberIds))t.removedMemberIds=[...new Set(t.removedMemberIds.map(resolve))]}
+  for(const m of db.messages||[]){if(m.from!=null)m.from=resolve(m.from);if(m.to!=null)m.to=resolve(m.to);if(Array.isArray(m.readBy))m.readBy=[...new Set(m.readBy.map(resolve))]}
+  for(const n of db.notifications||[]){if(n.userId!=null)n.userId=resolve(n.userId);if(n.fromId!=null)n.fromId=resolve(n.fromId)}
+  for(const e of db.elections||[]){if(Array.isArray(e.voted))e.voted=[...new Set(e.voted.map(resolve))];if(Array.isArray(e.eligibleVoterIds))e.eligibleVoterIds=[...new Set(e.eligibleVoterIds.map(resolve))];if(Array.isArray(e.reelectionRequests))e.reelectionRequests=[...new Set(e.reelectionRequests.map(resolve))];if(Array.isArray(e.candidates))e.candidates=e.candidates.map(x=>({...x,userId:resolve(x.userId)}))}
+  db.users=kept;
+  db.userAliases=aliases;
+  return true;
 }
 function loadFileDb(){
   if(!fs.existsSync(DB)) fs.writeFileSync(DB,JSON.stringify(empty,null,2));
@@ -147,7 +211,8 @@ function auth(req,res,next){
     const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
     if(!p.id||!p.exp||p.exp<Date.now())throw 0;
     const db=load();
-    req.user=db.users.find(x=>x.id===p.id);
+    const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
+    req.user=db.users.find(x=>String(x.id)===resolvedId);
     if(!req.user||req.user.banned)throw 0;
     ensureUserSchoolIdentity(db,req.user);
     next();
@@ -239,9 +304,9 @@ app.get('/api/schools',async(req,res)=>{
     return res.json([]);
   }
 });
-app.post('/api/register',(req,res)=>{
+app.post('/api/register',async(req,res)=>{
   try{
-    const db=load();
+    const result=await withDbWrite(async db=>{
     const {schoolId,schoolName,grade,className,attendanceNo,lastName,firstName,password,icon,legalConsent,legalVersion}=req.body;
     const displayName=[lastName,firstName].filter(Boolean).join(' ').trim();
     if(!schoolName||!grade||!className||!attendanceNo||!lastName||!firstName||!password)return res.status(400).json({error:'必須項目をすべて入力してください'});
@@ -271,11 +336,12 @@ app.post('/api/register',(req,res)=>{
     }
     if(!talk.memberIds.includes(u.id))talk.memberIds.push(u.id);
     ensureYamamura1Class5Schedule(db);
-    save(db);
-    res.json({token:token(u),user:pub(u)});
+    return {token:token(u),user:pub(u)};
+    });
+    res.json(result);
   }catch(e){
     console.error('REGISTER_ERROR',e);
-    res.status(500).json({error:'登録処理に失敗しました'});
+    res.status(e.status||500).json({error:e.message||'登録処理に失敗しました'});
   }
 });
 function normalizeLoginText(value){
@@ -372,6 +438,7 @@ app.patch('/api/me',auth,(req,res)=>{
 
 app.get('/api/users/search',auth,(req,res)=>{
   const db=load(),meId=String(req.user.id);
+  if(dedupeExactUsers(db))save(db);
   const normalize=v=>String(v??'')
     .normalize('NFKC')
     .replace(/\\u3000/g,' ')
@@ -379,6 +446,7 @@ app.get('/api/users/search',auth,(req,res)=>{
     .trim()
     .toLowerCase();
   const q=normalize(req.query.q||'');
+  const seen=new Set();
   const list=db.users.filter(u=>{
     if(String(u.id)===meId)return false;
     if(!q)return true;
@@ -387,6 +455,11 @@ app.get('/api/users/search',auth,(req,res)=>{
       u.grade,u.className,u.attendanceNo
     ].map(normalize);
     return fields.some(v=>v.includes(q));
+  }).filter(u=>{
+    const key=[u.schoolId,u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalize).join('|');
+    if(seen.has(key))return false;
+    seen.add(key);
+    return true;
   }).slice(0,50).map(pub);
   res.json(list);
 });
@@ -819,7 +892,7 @@ function triggerReelectionForRole(db,role,user){
   if(candidates.length){const e=startElection(db,user,type,candidates.map(u=>u.id));e.autoReelection=true;}
 }
 function startElection(db,user,type,candidateIds){const s=electionScope(type,user);if(db.elections.some(e=>e.status==='OPEN'&&e.type===type&&e.schoolId===s.schoolId&&(e.grade==null||e.grade===s.grade)&&(e.className==null||e.className===s.className)))throw new Error('この範囲では既に選挙が行われています');const candidates=[...new Set((candidateIds||[]).map(String))].map(uid=>db.users.find(u=>u.id===uid)).filter(Boolean);const valid=candidates.filter(u=>type==='CLASS_ADMIN'?sameGroup(u,user):type==='GRADE_ADMIN'?u.schoolId===user.schoolId&&u.grade===user.grade:u.schoolId===user.schoolId);if(!valid.length)throw new Error('候補者がいません');const e={id:id(),type,...s,candidates:valid.map(u=>({id:id(),userId:u.id,votes:0})),voted:[],eligibleVoterIds:electionVoters(db,{type,...s}).map(u=>u.id),createdAt:Date.now(),endsAt:Date.now()+604800000,status:'OPEN',reelectionRequests:[]};db.elections.push(e);return e}
-app.get('/api/school/users',auth,(req,res)=>{if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))return res.status(403).json({error:'権限がありません'});const db=load();res.json(db.users.filter(u=>u.schoolId===req.user.schoolId).map(pub))});
+app.get('/api/school/users',auth,(req,res)=>{if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))return res.status(403).json({error:'権限がありません'});const db=load();if(dedupeExactUsers(db))save(db);const seen=new Set();const list=db.users.filter(u=>u.schoolId===req.user.schoolId).filter(u=>{const key=[u.schoolId,u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');if(seen.has(key))return false;seen.add(key);return true;}).map(pub);res.json(list)});
 app.patch('/api/school/users/:id',auth,(req,res)=>{if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))return res.status(403).json({error:'権限がありません'});const db=load(),u=db.users.find(x=>x.id===req.params.id);if(!u||u.schoolId!==req.user.schoolId)return res.status(404).json({error:'生徒が見つかりません'});if(req.body.grade!=null)u.grade=String(req.body.grade);if(req.body.className!=null)u.className=String(req.body.className).trim();if(req.body.attendanceNo!=null)u.attendanceNo=String(req.body.attendanceNo);syncAdminTalks(db);save(db);res.json(pub(u))});
 app.get('/api/super/users/:id/profile',auth,(req,res)=>{
   if(!hasRole(req.user,'SUPER_ADMIN'))return res.status(403).json({error:'権限がありません'});
