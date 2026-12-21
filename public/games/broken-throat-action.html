@@ -545,10 +545,13 @@
         #nova-game-controls {
             position: fixed;
             top: max(14px, env(safe-area-inset-top));
-            right: max(14px, env(safe-area-inset-right));
+            left: 50%;
+            transform: translateX(-50%);
             z-index: 100;
             display: flex;
             gap: 8px;
+            justify-content: center;
+            max-width: calc(100vw - 24px);
         }
         .nova-game-control {
             border: 1px solid rgba(255,255,255,.42);
