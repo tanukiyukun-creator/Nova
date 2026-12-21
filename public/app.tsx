@@ -670,6 +670,21 @@ function App() {
       }
     }
 
+    if (game.id === 'neon-snake-battle') {
+      try {
+        const session = await apiRequest('/api/games/session', {
+          method: 'POST',
+          body: JSON.stringify({ gameId: game.id }),
+        });
+        const url = new URL(game.path, window.location.origin);
+        if (session?.ticket) url.searchParams.set('gameTicket', session.ticket);
+        window.location.href = url.toString();
+        return;
+      } catch (error) {
+        showToast(error?.message || 'オンライン対戦の準備に失敗しました', 'error');
+        return;
+      }
+    }
     window.location.href = game.path;
   };
 
