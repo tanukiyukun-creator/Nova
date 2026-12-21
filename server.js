@@ -931,7 +931,31 @@ function triggerReelectionForRole(db,role,user){
   if(candidates.length){const e=startElection(db,user,type,candidates.map(u=>u.id));e.autoReelection=true;}
 }
 function startElection(db,user,type,candidateIds){const s=electionScope(type,user);if(db.elections.some(e=>e.status==='OPEN'&&e.type===type&&e.schoolId===s.schoolId&&(e.grade==null||e.grade===s.grade)&&(e.className==null||e.className===s.className)))throw new Error('この範囲では既に選挙が行われています');const candidates=[...new Set((candidateIds||[]).map(String))].map(uid=>db.users.find(u=>u.id===uid)).filter(Boolean);const valid=candidates.filter(u=>type==='CLASS_ADMIN'?sameGroup(u,user):type==='GRADE_ADMIN'?u.schoolId===user.schoolId&&u.grade===user.grade:u.schoolId===user.schoolId);if(!valid.length)throw new Error('候補者がいません');const e={id:id(),type,...s,candidates:valid.map(u=>({id:id(),userId:u.id,votes:0})),voted:[],eligibleVoterIds:electionVoters(db,{type,...s}).map(u=>u.id),createdAt:Date.now(),endsAt:Date.now()+604800000,status:'OPEN',reelectionRequests:[]};db.elections.push(e);return e}
-app.get('/api/school/users',auth,(req,res)=>{if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))return res.status(403).json({error:'権限がありません'});const db=load();if(dedupeExactUsers(db))save(db);const seen=new Set();const list=db.users.filter(u=>u.schoolId===req.user.schoolId).filter(u=>{const key=[u.schoolId,u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');if(seen.has(key))return false;seen.add(key);return true;}).map(pub);res.json(list)});
+app.get('/api/school/users',auth,(req,res)=>{
+  try{
+    const db=load();
+    // 所有者（山村学園・谷利 優樹）は常にSUPER_ADMINへ復旧する。
+    // 古いトークンでログインしたままでも管理者APIを利用できるようにする。
+    ensureSuperAdminOwner(req.user,db);
+    if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))
+      return res.status(403).json({error:'管理者権限がありません。もう一度ログインしてください'});
+    if(dedupeExactUsers(db))save(db);
+    const seen=new Set();
+    const list=db.users
+      .filter(u=>u.schoolId===req.user.schoolId)
+      .filter(u=>{
+        const key=[u.schoolId,u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');
+        if(seen.has(key))return false;
+        seen.add(key);
+        return true;
+      })
+      .map(pub);
+    res.json(list);
+  }catch(e){
+    console.error('SCHOOL_USERS_ERROR',e);
+    res.status(500).json({error:'サーバーのアカウント一覧処理に失敗しました'});
+  }
+});
 app.patch('/api/school/users/:id',auth,(req,res)=>{if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))return res.status(403).json({error:'権限がありません'});const db=load(),u=db.users.find(x=>x.id===req.params.id);if(!u||u.schoolId!==req.user.schoolId)return res.status(404).json({error:'生徒が見つかりません'});if(req.body.grade!=null)u.grade=String(req.body.grade);if(req.body.className!=null)u.className=String(req.body.className).trim();if(req.body.attendanceNo!=null)u.attendanceNo=String(req.body.attendanceNo);syncAdminTalks(db);save(db);res.json(pub(u))});
 app.get('/api/super/users/:id/profile',auth,(req,res)=>{
   if(!hasRole(req.user,'SUPER_ADMIN'))return res.status(403).json({error:'権限がありません'});
