@@ -459,8 +459,8 @@ const GAME_CATALOG = [
     genre: '対戦アクション',
     description: '光るオーブを集めて成長し、Nova利用者同士で1対1オンライン対戦をするネオンスネークゲーム。',
     status: 'available',
-    path: '/games/neon-snake-battle.html?v=20261221-5',
-    preview: '/games/neon-snake-battle.html?v=20261221-5',
+    path: '/games/neon-snake-battle.html?v=20261221-6',
+    preview: '/games/neon-snake-battle.html?v=20261221-6',
   },
   {
     id: 'rhythm-game',
