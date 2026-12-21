@@ -1171,3 +1171,7 @@ wss.on('connection',(ws,req)=>{
   }catch{}});
   ws.on('close',()=>{snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'disconnected');if(wsUsers.get(String(u.id))===ws)wsUsers.delete(String(u.id))});
 });
+
+
+const PORT=Number(process.env.PORT||3000);
+server.listen(PORT,'0.0.0.0',()=>console.log('NOVA_SERVER_LISTENING',PORT));
