@@ -450,8 +450,8 @@ const GAME_CATALOG = [
     genre: '音楽ゲーム',
     description: '4レーンのノーツをタイミングよく叩いてスコアを競う音楽ゲーム。',
     status: 'available',
-    path: '/games/rhythm-game.html',
-    preview: '/games/rhythm-game.html',
+    path: '/games/rhythm-game.html?v=20261221-2',
+    preview: '/games/rhythm-game.html?v=20261221-2',
   },
 ];
 
