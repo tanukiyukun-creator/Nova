@@ -83,13 +83,16 @@ function dedupeExactUsers(db){
   const aliases=db.userAliases&&typeof db.userAliases==='object'?db.userAliases:{};
   let changed=false;
   for(const user of users){
+    // 出席番号は同一学校・学年・クラス内で一意。
+    // 過去データに氏名表記ゆれがあっても同一人物として統合できるよう、
+    // 重複判定は「学校・学年・クラス・出席番号」を正本キーにする。
+    const schoolKey=normalizeIdentityText(user.schoolName||user.schoolId)
+      .replace(/高等学校/g,'高校');
     const key=[
-      normalizeIdentityText(user.schoolName||user.schoolId),
-      normalizeIdentityText(user.grade),
-      normalizeIdentityText(user.className),
-      normalizeIdentityText(user.attendanceNo),
-      normalizeIdentityText(user.lastName),
-      normalizeIdentityText(user.firstName)
+      schoolKey,
+      normalizeIdentityText(user.grade).replace(/年$/,''),
+      normalizeIdentityText(user.className).replace(/組$/,''),
+      normalizeIdentityText(user.attendanceNo)
     ].join('|');
     const existing=byKey.get(key);
     if(!existing){
@@ -353,7 +356,13 @@ app.post('/api/register',async(req,res)=>{
       db.schools.push(school);
     }
     const normalizedClass=String(className).trim();
-    const exists=db.users.find(u=>u.schoolId===school.id&&u.grade===String(grade)&&u.className===normalizedClass&&String(u.attendanceNo)===String(attendanceNo));
+    const schoolKey=normalizeIdentityText(school.name).replace(/高等学校/g,'高校');
+    const exists=db.users.find(u=>
+      normalizeIdentityText(u.schoolName||u.schoolId).replace(/高等学校/g,'高校')===schoolKey &&
+      normalizeIdentityText(u.grade).replace(/年$/,'')===normalizeIdentityText(grade).replace(/年$/,'') &&
+      normalizeIdentityText(u.className).replace(/組$/,'')===normalizeIdentityText(normalizedClass).replace(/組$/,'') &&
+      normalizeIdentityText(u.attendanceNo)===normalizeIdentityText(attendanceNo)
+    );
     if(exists)return res.status(409).json({error:'この学校・学年・クラス・出席番号はすでに登録されています'});
     const ownerMatch=normalizeAdminIdentity(school.name).includes('山村学園')&&normalizeAdminIdentity(lastName)==='谷利'&&normalizeAdminIdentity(firstName)==='優樹';
     const u={id:id(),schoolId:school.id,schoolName:school.name,grade:String(grade),className:normalizedClass,attendanceNo:String(attendanceNo),lastName:String(lastName).trim(),firstName:String(firstName).trim(),displayName,icon:icon||'',passwordHash:hash(password),role:ownerMatch?'SUPER_ADMIN':'STUDENT',createdAt:Date.now(),settings:{notifications:false,callSound:false},legalConsentAt:Date.now(),legalVersion:String(legalVersion||'1.0')};
