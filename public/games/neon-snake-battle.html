@@ -577,6 +577,7 @@
             onlineMatched = false; onlineRoomId = null; onlinePlayerId = null; onlinePlayers = [];
             try { if (onlineChannel) onlineChannel.close(); } catch (_) {}
             onlineChannel = null;
+            const gameTicket = new URLSearchParams(window.location.search).get('gameTicket') || '';
             let token = '';
             try { token = localStorage.getItem('nova_api_token') || ''; } catch (_) {}
             if (!token && window.parent !== window) {
@@ -592,10 +593,13 @@
                     setTimeout(() => finish(''), 1200);
                 });
             }
-            if (!token) { showErrorFallback(new Error('Novaにログインしてからオンライン対戦を開始してください。')); return; }
+            if (!token && !gameTicket) { showErrorFallback(new Error('Novaにログインしてからオンライン対戦を開始してください。')); return; }
             try {
                 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-                onlineChannel = new WebSocket(protocol + '//' + location.host + '/?token=' + encodeURIComponent(token));
+                const authQuery = gameTicket
+                    ? 'gameTicket=' + encodeURIComponent(gameTicket)
+                    : 'token=' + encodeURIComponent(token);
+                onlineChannel = new WebSocket(protocol + '//' + location.host + '/?' + authQuery);
                 onlineChannel.addEventListener('open', () => onlineChannel.send(JSON.stringify({type:'snake_queue_join'})));
                 onlineChannel.addEventListener('message', (event) => {
                     try {
