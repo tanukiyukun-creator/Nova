@@ -1745,29 +1745,33 @@ function App() {
       try {
         let data;
         try {
-          // まず現在のトークンを /api/me でサーバー側の正本ユーザーへ同期する。
-          const me = await apiRequest('/api/me');
-          if (me) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(me), password: prev.password }));
+          // 一覧取得を最優先。/api/meに依存しない。
           data = await apiRequest('/api/school/users');
         } catch (firstError) {
-          // トークンが失効している場合だけ、保存済み認証情報で再ログインして再試行。
-          if (!currentUser?.password) throw firstError;
-          const login = await apiRequest('/api/login', {
-            method: 'POST',
-            body: JSON.stringify({
-              schoolName: currentUser.school,
-              grade: currentUser.grade,
-              className: currentUser.className,
-              attendanceNo: String(currentUser.attendanceNumber || ''),
-              lastName: currentUser.lastName,
-              firstName: currentUser.firstName,
-              password: currentUser.password,
-            }),
-          });
-          if (!login?.token) throw firstError;
-          setApiToken(login.token);
-          if (login.user) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
-          data = await apiRequest('/api/school/users');
+          // 401/403等で古いトークンになっている場合は保存済み認証情報で再ログイン。
+          if (!currentUser?.password) {
+            throw new Error(`アカウント一覧取得失敗: ${firstError?.message || '認証情報がありません'}`);
+          }
+          try {
+            const login = await apiRequest('/api/login', {
+              method: 'POST',
+              body: JSON.stringify({
+                schoolName: currentUser.school,
+                grade: String(currentUser.grade || '').replace(/年$/, ''),
+                className: currentUser.className,
+                attendanceNo: String(currentUser.attendanceNumber || ''),
+                lastName: currentUser.lastName,
+                firstName: currentUser.firstName,
+                password: currentUser.password,
+              }),
+            });
+            if (!login?.token) throw firstError;
+            setApiToken(login.token);
+            if (login.user) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
+            data = await apiRequest('/api/school/users');
+          } catch (retryError) {
+            throw new Error(`アカウント一覧取得失敗: ${retryError?.message || firstError?.message || '不明なエラー'}`);
+          }
         }
         if (cancelled || !Array.isArray(data)) return;
         const mapped = data.map((u) => ({
