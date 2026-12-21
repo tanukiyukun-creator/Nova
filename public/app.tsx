@@ -444,7 +444,17 @@ const GAME_CATALOG = [
     preview: '/games/neon-danmaku-counter.html',
   },
   // 次回アップデートでここへ新しいゲームを追加
-];
+]  {
+    id: 'rhythm-game',
+    title: '音ゲー',
+    subtitle: 'RHYTHM GAME',
+    genre: '音楽ゲーム',
+    description: '4レーンのノーツをタイミングよく叩いてスコアを競う音楽ゲーム。',
+    status: 'available',
+    path: '/games/rhythm-game.html',
+    preview: '/games/rhythm-game.html',
+  },
+;
 
 const INITIAL_FRIEND_REQUESTS = [];
 
