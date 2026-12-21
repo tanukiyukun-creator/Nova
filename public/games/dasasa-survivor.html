@@ -211,16 +211,9 @@
         .hidden {
             display: none !important;
         }
-    <style id="nova-game-controls-style">
-#nova-game-controls{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:99999;display:flex;gap:8px;pointer-events:auto;touch-action:auto}
-#nova-game-controls button{appearance:none;border:1px solid rgba(255,255,255,.24);background:rgba(8,12,24,.82);color:#fff;padding:9px 12px;border-radius:10px;font:700 13px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;touch-action:manipulation;pointer-events:auto}
-#nova-game-controls button:active{transform:scale(.96);background:rgba(30,41,59,.94)}
-</style>
-</style>
+    </style>
 </head>
 <body>
-<div id="nova-game-controls" aria-label="ゲーム操作"><button id="nova-game-back" type="button">← 戻る</button><button id="nova-game-fullscreen" type="button">⛶ 全画面</button></div>
-
     <div id="wrapper">
         <canvas id="gameCanvas"></canvas>
 
@@ -1004,45 +997,192 @@
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
                 ctx.fill();
-                // ダサいグラサン＆ヒゲ風サバイバー
+                // ダサいグラサン＆ヒゲ風サバイバー                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y - 2, 10, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#0f172a';
+                ctx.fillRect(p.x - 8, p.y - 5, 7, 5);
+                ctx.fillRect(p.x + 1, p.y - 5, 7, 5);
+                ctx.fillRect(p.x - 1, p.y - 4, 2, 2);
+                ctx.fillRect(p.x - 5, p.y + 3, 10, 2);
+                ctx.restore();
+            }
 
-}
-}
+            // EXPジェム
+            for (const g of state.gems) {
+                ctx.fillStyle = g.val > 1 ? '#f472b6' : '#38bdf8';
+                ctx.beginPath();
+                ctx.moveTo(g.x, g.y - 6);
+                ctx.lineTo(g.x + 5, g.y);
+                ctx.lineTo(g.x, g.y + 6);
+                ctx.lineTo(g.x - 5, g.y);
+                ctx.closePath();
+                ctx.fill();
+            }
 
-  document.getElementById('btn-start')?.addEventListener('click',startGame);
-  document.getElementById('btn-retry')?.addEventListener('click',startGame);
-  function novaGameLoop(){
-    update();
-    draw();
-    requestAnimationFrame(novaGameLoop);
-  }
-  requestAnimationFrame(novaGameLoop);
+            // マグネット＆回復ドロップ
+            for (const pk of state.pickups) {
+                const bob = Math.sin(state.elapsed * 0.1 + pk.x) * 3;
+                ctx.save();
+                ctx.translate(pk.x, pk.y + bob);
+                ctx.fillStyle = pk.kind === 'magnet' ? '#38bdf8' : '#4ade80';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, 10, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.fillStyle = '#0f172a';
+                ctx.font = 'bold 11px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(pk.kind === 'magnet' ? 'M' : '+', 0, 1);
+                ctx.restore();
+            }
 
-// Nova game controls
-(function(){
-  const back=document.getElementById('nova-game-back');
-  const full=document.getElementById('nova-game-fullscreen');
-  if(back) back.addEventListener('click',function(){
-    try{if(window.history.length>1){window.history.back();return;}}catch(e){}
-    window.location.href='/';
-  });
-  async function toggleFullscreen(){
-    try{
-      if(document.fullscreenElement||document.webkitFullscreenElement){
-        if(document.exitFullscreen) await document.exitFullscreen();
-        else if(document.webkitExitFullscreen) document.webkitExitFullscreen();
-        return;
-      }
-      const target=document.documentElement;
-      if(target.requestFullscreen) await target.requestFullscreen({navigationUI:'hide'});
-      else if(target.webkitRequestFullscreen) target.webkitRequestFullscreen();
-    }catch(e){}
-  }
-  if(full) full.addEventListener('click',toggleFullscreen);
-  function sync(){if(full)full.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'⛶ 全画面解除':'⛶ 全画面';}
-  document.addEventListener('fullscreenchange',sync);
-  document.addEventListener('webkitfullscreenchange',sync);
-})();
-</script>
+            // 敵
+            for (const e of state.enemies) {
+                ctx.fillStyle = e.hitFlash > 0 ? '#ffffff' : e.color;
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(e.x - 5, e.y - 3, 3, 4);
+                ctx.fillRect(e.x + 2, e.y - 3, 3, 4);
+            }
+
+            // パーティクル
+            for (const pt of state.particles) {
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // ポップアップ
+            for (const pop of state.popups) {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, pop.life / 18);
+                ctx.font = '900 15px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#000000';
+                ctx.fillText(pop.text, pop.x + 1.5, pop.y + 1.5);
+                ctx.fillStyle = pop.color;
+                ctx.fillText(pop.text, pop.x, pop.y);
+                ctx.restore();
+            }
+
+            ctx.restore();
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-retry').addEventListener('click', startGame);
+        document.getElementById('btn-dash').addEventListener('click', triggerDash);
+        document.getElementById('btn-title').addEventListener('click', () => {
+            state.mode = 'title';
+            document.getElementById('hud').classList.add('hidden');
+            document.getElementById('xp-bar-wrap').classList.add('hidden');
+            document.getElementById('touch-joy').classList.add('hidden');
+            document.getElementById('btn-dash').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            document.getElementById('start-overlay').classList.remove('hidden');
+        });
+        document.getElementById('btn-sound').addEventListener('click', (e) => {
+            audio.init();
+            audio.muted = !audio.muted;
+            e.target.textContent = audio.muted ? '🔇 SE OFF' : '🔊 SE ON';
+        });
+
+        window.onload = () => {
+            loop();
+        };
+    </script>
+
+    <style id="nova-game-controls-style">
+        #nova-game-controls {
+            position: fixed;
+            top: max(10px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 8px;
+            z-index: 9999;
+            pointer-events: none;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        #nova-game-controls button {
+            pointer-events: auto;
+            appearance: none;
+            border: 1px solid rgba(255,255,255,.55);
+            border-radius: 999px;
+            background: rgba(0,0,0,.82);
+            color: #fff;
+            padding: 7px 12px;
+            min-height: 34px;
+            font-size: 12px;
+            font-weight: 800;
+            line-height: 1;
+            cursor: pointer;
+            -webkit-tap-highlight-color: transparent;
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+        }
+        #nova-game-controls button:active { transform: scale(.96); }
+        @media (max-width: 700px) {
+            #nova-game-controls button { padding: 8px 10px; font-size: 11px; }
+        }
+        body.nova-game-preview #nova-game-controls {
+            left: auto;
+            right: 10px;
+            transform: none;
+        }
+    </style>
+    <div id="nova-game-controls" aria-label="Novaゲーム操作">
+        <button id="nova-game-back" type="button">← Novaに戻る</button>
+        <button id="nova-game-fullscreen" type="button">⛶ 全画面</button>
+    </div>
+    <script id="nova-game-controls-script">
+        (() => {
+            const back = document.getElementById('nova-game-back');
+            const fullscreen = document.getElementById('nova-game-fullscreen');
+            if (!back || !fullscreen) return;
+            if (window.self !== window.top) document.body.classList.add('nova-game-preview');
+
+            back.addEventListener('click', () => {
+                if (window.history.length > 1) window.history.back();
+                else window.location.href = '/';
+            });
+
+            const updateFullscreenLabel = () => {
+                const active = document.fullscreenElement || document.webkitFullscreenElement;
+                fullscreen.textContent = active ? '⛶ 全画面解除' : '⛶ 全画面';
+            };
+
+            fullscreen.addEventListener('click', async () => {
+                try {
+                    const active = document.fullscreenElement || document.webkitFullscreenElement;
+                    if (active) {
+                        if (document.exitFullscreen) await document.exitFullscreen();
+                        else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                    } else {
+                        const root = document.documentElement;
+                        if (root.requestFullscreen) await root.requestFullscreen();
+                        else if (root.webkitRequestFullscreen) await root.webkitRequestFullscreen();
+                    }
+                } catch (_) {}
+                updateFullscreenLabel();
+            });
+            document.addEventListener('fullscreenchange', updateFullscreenLabel);
+            document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
+        })();
+    </script>
+
 </body>
 </html>
