@@ -545,11 +545,16 @@
         #nova-game-controls {
             position: fixed;
             top: max(14px, env(safe-area-inset-top));
-            left: 50%;
-            transform: translateX(-50%);
+            right: max(14px, env(safe-area-inset-right));
             z-index: 100;
             display: flex;
             gap: 8px;
+        }
+
+        body.nova-standalone #nova-game-controls {
+            left: 50%;
+            right: auto;
+            transform: translateX(-50%);
             justify-content: center;
             max-width: calc(100vw - 24px);
         }
@@ -697,6 +702,10 @@
     </div>
 
     <script>
+        if (window.self === window.top) {
+            document.body.classList.add('nova-standalone');
+        }
+    </script>
 
         const novaBackBtn = document.getElementById('nova-back-btn');
         const novaFullscreenBtn = document.getElementById('nova-fullscreen-btn');
