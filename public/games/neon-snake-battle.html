@@ -577,7 +577,21 @@
             onlineMatched = false; onlineRoomId = null; onlinePlayerId = null; onlinePlayers = [];
             try { if (onlineChannel) onlineChannel.close(); } catch (_) {}
             onlineChannel = null;
-            let token = ''; try { token = localStorage.getItem('nova_api_token') || ''; } catch (_) {}
+            let token = '';
+            try { token = localStorage.getItem('nova_api_token') || ''; } catch (_) {}
+            if (!token && window.parent !== window) {
+                token = await new Promise(resolve => {
+                    let settled = false;
+                    const finish = value => { if (settled) return; settled = true; window.removeEventListener('message', onMessage); resolve(String(value || '')); };
+                    const onMessage = event => {
+                        if (event.origin !== window.location.origin || event.data?.type !== 'nova-api-token') return;
+                        finish(event.data.token);
+                    };
+                    window.addEventListener('message', onMessage);
+                    try { window.parent.postMessage({ type: 'nova-request-api-token' }, window.location.origin); } catch {}
+                    setTimeout(() => finish(''), 1200);
+                });
+            }
             if (!token) { showErrorFallback(new Error('Novaにログインしてからオンライン対戦を開始してください。')); return; }
             try {
                 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
