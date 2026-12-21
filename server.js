@@ -1150,36 +1150,24 @@ function userFromWsToken(raw){
     return u&&!u.banned?u:null;
   }catch{return null}
 }
+const snakeQueue = [];
+const snakeRooms = new Map();
+const snakePlayerRooms = new Map();
+function snakeSend(ws,p){if(ws&&ws.readyState===1){try{ws.send(JSON.stringify(p))}catch{}}}
+function snakeBroadcast(room,p,except){for(const x of room.players){if(String(x.id)!==String(except))snakeSend(x.ws,p)}}
+function snakeRemoveFromQueue(userId){for(let i=snakeQueue.length-1;i>=0;i--)if(String(snakeQueue[i].userId)===String(userId))snakeQueue.splice(i,1)}
+function snakeLeaveRoom(userId,reason='left'){const rid=snakePlayerRooms.get(String(userId));if(!rid)return;const room=snakeRooms.get(rid);snakePlayerRooms.delete(String(userId));if(!room)return;room.players=room.players.filter(p=>String(p.id)!==String(userId));snakeBroadcast(room,{type:'snake_leave',playerId:String(userId),reason},userId);if(!room.players.length)snakeRooms.delete(rid)}
+function snakeTryMatch(ws,u){snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'rematched');const other=snakeQueue.find(x=>x.ws?.readyState===1&&String(x.userId)!==String(u.id));if(!other){snakeQueue.push({userId:String(u.id),name:u.displayName||'Novaユーザー',ws});snakeSend(ws,{type:'snake_queued'});return}snakeRemoveFromQueue(other.userId);const roomId='snake_'+Math.random().toString(36).slice(2,10);const players=[{id:String(other.userId),name:other.name,colorIndex:0,ws:other.ws},{id:String(u.id),name:u.displayName||'Novaユーザー',colorIndex:1,ws}];const room={id:roomId,players,createdAt:Date.now()};snakeRooms.set(roomId,room);players.forEach(p=>snakePlayerRooms.set(String(p.id),roomId));const publicPlayers=players.map(p=>({id:p.id,name:p.name,colorIndex:p.colorIndex}));players.forEach(p=>snakeSend(p.ws,{type:'snake_match',roomId,playerId:p.id,players:publicPlayers}))}
 wss.on('connection',(ws,req)=>{
   const q=new URL(req.url,'http://localhost').searchParams;
-  const u=userFromWsToken(q.get('token'));
-  if(!u){ws.close(1008,'auth');return}
-  ws.userId=String(u.id);wsUsers.set(String(u.id),ws);deliverPendingCallSignals(u.id,ws);
-  ws.on('message',raw=>{
-    try{
-      const m=JSON.parse(String(raw));
-      if(m.type==='call_signal'&&m.toUserId){
-        const payload={...m,fromUserId:u.id,fromName:u.displayName,fromIcon:u.icon||''};
-        const target=wsUsers.get(String(m.toUserId));
-        if(target?.readyState===1)target.send(JSON.stringify(payload));
-        else{
-          queueCallSignal(m.toUserId,payload);
-          if(m.action==='offer'){const db=load();notify(db,m.toUserId,'call','着信',u.displayName+'から'+(m.mode==='video'?'ビデオ通話':'音声通話')+'の着信があります',{fromId:u.id,callId:m.callId,mode:m.mode,chatType:'call'});save(db)}
-        }
-      }else if(m.type==='call_signal'&&Array.isArray(m.toUserIds)){
-        const payload={...m,fromUserId:u.id,fromName:u.displayName,fromIcon:u.icon||''};
-        [...new Set(m.toUserIds.map(String).filter(id=>id!==String(u.id)))].forEach(id=>{
-          const target=wsUsers.get(id);
-          if(target?.readyState===1)target.send(JSON.stringify(payload));
-          else{
-            queueCallSignal(id,payload);
-            if(m.action==='offer'){const db=load();notify(db,id,'call','着信',u.displayName+'から'+(m.mode==='video'?'ビデオ通話':'音声通話')+'の着信があります',{fromId:u.id,callId:m.callId,mode:m.mode,chatType:'call'});save(db)}
-          }
-        });
-      }
-    }catch{}
-  });
-  ws.on('close',()=>{if(wsUsers.get(String(u.id))===ws)wsUsers.delete(String(u.id))});
+  const u=userFromWsToken(q.get('token')); if(!u){ws.close(1008,'auth');return}
+  ws.userId=String(u.id); wsUsers.set(String(u.id),ws); deliverPendingCallSignals(u.id,ws);
+  ws.on('message',raw=>{try{const m=JSON.parse(String(raw));
+    if(m.type==='snake_queue_join'){snakeTryMatch(ws,u);return}
+    if(m.type==='snake_state'){const rid=snakePlayerRooms.get(String(u.id));const room=rid&&snakeRooms.get(rid);if(!room||String(m.roomId)!==String(rid))return;snakeBroadcast(room,{type:'snake_state',playerId:String(u.id),snake:m.snake},u.id);return}
+    if(m.type==='snake_leave'){snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'left');return}
+    if(m.type==='call_signal'&&m.toUserId){const payload={...m,fromUserId:u.id,fromName:u.displayName,fromIcon:u.icon||''};const target=wsUsers.get(String(m.toUserId));if(target?.readyState===1)target.send(JSON.stringify(payload));else{queueCallSignal(m.toUserId,payload);if(m.action==='offer'){const db=load();notify(db,m.toUserId,'call','着信',u.displayName+'から'+(m.mode==='video'?'ビデオ通話':'音声通話')+'の着信があります',{fromId:u.id,callId:m.callId,mode:m.mode,chatType:'call'});save(db)}}}
+    else if(m.type==='call_signal'&&Array.isArray(m.toUserIds)){const payload={...m,fromUserId:u.id,fromName:u.displayName,fromIcon:u.icon||''};[...new Set(m.toUserIds.map(String).filter(id=>id!==String(u.id)))].forEach(id=>{const target=wsUsers.get(id);if(target?.readyState===1)target.send(JSON.stringify(payload));else{queueCallSignal(id,payload);if(m.action==='offer'){const db=load();notify(db,id,'call','着信',u.displayName+'から'+(m.mode==='video'?'ビデオ通話':'音声通話')+'の着信があります',{fromId:u.id,callId:m.callId,mode:m.mode,chatType:'call'});save(db)}}})}
+  }catch{}});
+  ws.on('close',()=>{snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'disconnected');if(wsUsers.get(String(u.id))===ws)wsUsers.delete(String(u.id))});
 });
-app.use((req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
-server.listen(process.env.PORT||3000,()=>console.log('Nova running on http://localhost:'+(process.env.PORT||3000)));
