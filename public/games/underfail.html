@@ -1006,6 +1006,26 @@
             ctx.ellipse(-13, -18, 9, 10, -0.08, 0, Math.PI * 2);
             ctx.fill();
 
+}
+
+  // ゲーム開始・操作イベント
+  document.querySelectorAll('.boss-card').forEach((card)=>{
+    card.addEventListener('click',()=>startBattle(card.dataset.boss || 'sans'));
+  });
+  document.getElementById('btn-retry-ov')?.addEventListener('click',()=>showBossSelect());
+  document.getElementById('btn-mute')?.addEventListener('click',()=>{
+    const muted=sfx.toggleMute();
+    const el=document.getElementById('btn-mute');
+    if(el) el.textContent=muted?'🔇 BGM OFF':'🔊 BGM ON';
+  });
+  document.getElementById('btn-title')?.addEventListener('click',showBossSelect);
+  function novaGameLoop(){
+    update();
+    draw();
+    requestAnimationFrame(novaGameLoop);
+  }
+  requestAnimationFrame(novaGameLoop);
+
 // Nova game controls
 (function(){
   const back=document.getElementById('nova-game-back');
