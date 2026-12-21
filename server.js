@@ -234,8 +234,19 @@ function id(){return crypto.randomBytes(12).toString('hex')}
 function hash(p,s=crypto.randomBytes(16).toString('hex')){return `${s}:${crypto.scryptSync(p,s,64).toString('hex')}`}
 function verify(p,h){const [s,x]=h.split(':'); return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))}
 function token(u){const raw=JSON.stringify({id:u.id,exp:Date.now()+1000*60*60*24*30}); const b=Buffer.from(raw).toString('base64url'); const sig=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url'); return b+'.'+sig}
+function getAuthTokenFromRequest(req){
+  const headerToken=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
+  if(headerToken)return headerToken;
+  const raw=String(req.headers.cookie||'');
+  const match=raw.match(/(?:^|;\\s*)nova_session=([^;]+)/);
+  return match?decodeURIComponent(match[1]):'';
+}
+function setSessionCookie(res,u){
+  const value=encodeURIComponent(token(u));
+  res.setHeader('Set-Cookie',`nova_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
+}
 function auth(req,res,next){
-  const t=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
+  const t=getAuthTokenFromRequest(req);
   try{
     const [b,s]=t.split('.');
     if(!b||!s)throw 0;
@@ -465,7 +476,9 @@ app.post('/api/login',(req,res)=>{
     ensureSuperAdminOwner(u,db);
     if(u.banned)return res.status(401).json({error:'このアカウントは利用停止中です'});
     if(!safeVerify(req.body.password,u.passwordHash))return res.status(401).json({error:'学校名・氏名・パスワードを確認してください'});
-    res.json({token:token(u),user:pub(u)});
+    const sessionToken=token(u);
+    setSessionCookie(res,u);
+    res.json({token:sessionToken,user:pub(u)});
   }catch(e){
     console.error('LOGIN_ERROR',e);
     res.status(500).json({error:'ログイン処理に失敗しました'});
