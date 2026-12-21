@@ -450,8 +450,8 @@ const GAME_CATALOG = [
     genre: '対戦アクション',
     description: '光るオーブを集めてスネークを成長させ、CPU・ローカル2人・オンラインで競うネオンスネーク対戦ゲーム。',
     status: 'available',
-    path: '/games/neon-snake-battle.html?v=20261221-1',
-    preview: '/games/neon-snake-battle.html?v=20261221-1',
+    path: '/games/neon-snake-battle.html?v=20261221-2',
+    preview: '/games/neon-snake-battle.html?v=20261221-2',
   },
   {
     id: 'rhythm-game',
