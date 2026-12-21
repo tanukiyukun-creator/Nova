@@ -1,0 +1,1666 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ネオンスネーク・バトル</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap');
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100dvh;
+            overflow: hidden;
+            overscroll-behavior: none;
+            background-color: #070b1a;
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            color: #f8fafc;
+            touch-action: none;
+            position: fixed;
+            inset: 0;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+            background-color: #070b1a;
+        }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.78);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+        }
+
+        .neon-text-title {
+            text-shadow: 0 0 18px rgba(6, 182, 212, 0.65), 0 0 36px rgba(236, 72, 153, 0.35);
+        }
+
+        @keyframes floatSlow {
+            0%, 100% { transform: translateY(0px); }
+            50% { transform: translateY(-4px); }
+        }
+        .animate-float {
+            animation: floatSlow 3s ease-in-out infinite;
+        }
+
+        .boost-btn {
+            touch-action: none;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.1s ease;
+        }
+        .boost-btn.active {
+            transform: scale(0.92);
+            filter: brightness(1.3);
+        }
+
+        .neon-btn {
+            position: relative;
+            transition: all 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+        }
+
+        .neon-btn:hover {
+            transform: translateY(-2px) scale(1.02);
+        }
+
+        .neon-btn:active {
+            transform: translateY(1px) scale(0.98);
+        }
+
+        .neon-btn-cyan {
+            background: linear-gradient(135deg, #06b6d4 0%, #0284c7 100%);
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+        .neon-btn-cyan:hover {
+            box-shadow: 0 0 30px rgba(6, 182, 212, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .neon-btn-pink {
+            background: linear-gradient(135deg, #ec4899 0%, #be185d 100%);
+            box-shadow: 0 0 20px rgba(236, 72, 153, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+        .neon-btn-pink:hover {
+            box-shadow: 0 0 30px rgba(236, 72, 153, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+
+        .neon-btn-amber {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 0 20px rgba(245, 158, 11, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+        }
+        .neon-btn-amber:hover {
+            box-shadow: 0 0 30px rgba(245, 158, 11, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+        }
+    </style>
+</head>
+<body class="w-screen h-[100dvh] relative overflow-hidden bg-[#070b1a]">
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="errorFallback" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#070b1a]/90">
+        <div class="glass-panel rounded-2xl p-6 max-w-md w-full text-center border border-rose-500/40">
+            <h2 class="text-xl font-black text-rose-400 mb-2">表示エラーが発生しました</h2>
+            <p id="errorMessage" class="text-xs text-slate-300 mb-4 break-all">画面の描画中に問題が起きました。</p>
+            <button id="btnReloadSafe" class="neon-btn neon-btn-cyan px-5 py-2.5 rounded-xl text-white font-bold text-sm cursor-pointer">
+                再初期化する
+            </button>
+        </div>
+    </div>
+
+    <div id="splitGuide" class="hidden fixed inset-0 z-10 pointer-events-none flex">
+        <div class="w-1/2 h-full border-r border-dashed border-white/15 relative flex items-start justify-center pt-16 sm:pt-20">
+            <span class="px-3 py-1 rounded-full bg-cyan-500/10 border border-cyan-400/20 text-cyan-300/60 text-xs font-bold tracking-widest">P1 エリア</span>
+        </div>
+        <div class="w-1/2 h-full relative flex items-start justify-center pt-16 sm:pt-20">
+            <span class="px-3 py-1 rounded-full bg-pink-500/10 border border-pink-400/20 text-pink-300/60 text-xs font-bold tracking-widest">P2 エリア</span>
+        </div>
+    </div>
+
+    <div id="boostControls" class="hidden fixed inset-x-0 bottom-5 z-20 pointer-events-none px-5 sm:px-8 flex justify-between items-end" style="padding-bottom: env(safe-area-inset-bottom);">
+        <button id="btnBoostP1" class="boost-btn hidden pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-500/25 border-2 border-cyan-400/70 backdrop-blur-md flex flex-col items-center justify-center text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.4)]">
+            <svg class="w-7 h-7 sm:w-8 sm:h-8 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span class="text-[10px] sm:text-xs font-black tracking-wider">P1ダッシュ</span>
+        </button>
+
+        <div id="boostSpacer" class="flex-1"></div>
+
+        <button id="btnBoostMain" class="boost-btn pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-pink-500/25 border-2 border-pink-400/70 backdrop-blur-md flex flex-col items-center justify-center text-pink-200 shadow-[0_0_20px_rgba(236,72,153,0.4)]">
+            <svg class="w-7 h-7 sm:w-8 sm:h-8 mb-0.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span id="btnBoostMainLabel" class="text-[10px] sm:text-xs font-black tracking-wider">ダッシュ</span>
+        </button>
+    </div>
+
+    <div id="hudRanking" class="hidden fixed top-4 right-4 z-20 w-52 sm:w-60 glass-panel rounded-2xl p-3 pointer-events-none border border-white/10">
+        <div class="flex items-center justify-between border-b border-white/10 pb-1.5 mb-2">
+            <h2 class="text-xs sm:text-sm font-bold tracking-wider text-cyan-300 flex items-center gap-1.5">
+                <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/></svg>
+                ランキング
+            </h2>
+            <span id="aliveCount" class="text-[11px] font-bold text-slate-300 bg-white/10 px-2 py-0.5 rounded-full">生存: 6</span>
+        </div>
+        <ul id="rankingList" class="space-y-1.5 text-xs sm:text-sm"></ul>
+    </div>
+
+    <div id="hudControls" class="hidden fixed bottom-4 left-4 z-20 glass-panel rounded-2xl p-3 max-w-xs pointer-events-none border border-white/10">
+        <div id="controlsText" class="text-[11px] sm:text-xs text-slate-200 space-y-1 leading-relaxed"></div>
+    </div>
+
+    <div id="hudTopLeft" class="hidden fixed top-4 left-4 z-20 flex items-center gap-2">
+        <button id="btnQuit" class="glass-panel hover:bg-white/10 text-slate-200 text-xs font-bold px-3 py-2 rounded-xl transition flex items-center gap-1 cursor-pointer border border-white/10">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+            タイトル
+        </button>
+    </div>
+
+    <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4" style="background-color: rgba(7, 11, 26, 0.72);">
+        <div class="glass-panel rounded-3xl p-6 sm:p-10 max-w-lg w-full text-center border border-cyan-500/30 shadow-2xl">
+            <div class="inline-block mb-3 px-3 py-1 rounded-full bg-cyan-500/15 border border-cyan-400/30 text-cyan-300 text-xs font-bold tracking-widest">
+                ネオン・アーケード
+            </div>
+            <h1 class="text-3xl sm:text-5xl font-black tracking-tight mb-3 neon-text-title animate-float">
+                ネオンスネーク<br><span class="text-pink-400">バトル</span>
+            </h1>
+            <p class="text-slate-300 text-xs sm:text-sm mb-8 leading-relaxed">
+                光るオーブを食べて体を大きくしよう！<br>
+                相手の頭を自分の体にぶつけて撃破し、頂点を目指せ。
+            </p>
+
+            <div class="flex flex-col gap-3 sm:gap-4">
+                <button id="btnModeCPU" class="neon-btn neon-btn-cyan w-full py-4 px-6 rounded-2xl text-white font-black text-base sm:text-lg tracking-wide cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+                    CPUと対戦（1人プレイ）
+                </button>
+                <button id="btnMode2P" class="neon-btn neon-btn-pink w-full py-4 px-6 rounded-2xl text-white font-black text-base sm:text-lg tracking-wide cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    2人対戦（ローカル）
+                </button>
+                <button id="btnModeOnline" class="neon-btn neon-btn-amber w-full py-4 px-6 rounded-2xl text-white font-black text-base sm:text-lg tracking-wide cursor-pointer flex items-center justify-center gap-2">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    インターネット対戦（共通ルーム: GLOBAL01）
+                </button>
+            </div>
+
+            <div class="mt-7 pt-5 border-t border-white/10 grid grid-cols-2 gap-3 text-left text-[11px] sm:text-xs text-slate-300">
+                <div class="bg-white/5 rounded-xl p-2.5">
+                    <div class="font-bold text-cyan-300 mb-1">1人プレイ操作</div>
+                    <div>仮想スティックで方向操作・右下で加速<br>PC: <span class="text-white font-bold">WASD/矢印 + Space</span></div>
+                </div>
+                <div class="bg-white/5 rounded-xl p-2.5">
+                    <div class="font-bold text-pink-300 mb-1">2人対戦（iPad対応）</div>
+                    <div>左スティックで<span class="text-cyan-300 font-bold">P1</span>・右スティックで<span class="text-pink-300 font-bold">P2</span><br>PC: <span class="text-white font-bold">WASD / 矢印</span></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="resultScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4" style="background-color: rgba(7, 11, 26, 0.72);">
+        <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border border-white/20 shadow-2xl">
+            <div id="resultBadge" class="inline-block mb-2 px-3 py-1 rounded-full text-xs font-bold tracking-widest bg-pink-500/20 text-pink-300 border border-pink-400/30">
+                GAME OVER
+            </div>
+            <h2 id="resultTitle" class="text-2xl sm:text-4xl font-black mb-2 text-white">
+                敗北...
+            </h2>
+            <p id="resultMessage" class="text-slate-300 text-xs sm:text-sm mb-6">
+                壁に衝突しました
+            </p>
+
+            <div id="resultStats" class="grid grid-cols-2 gap-3 mb-6">
+                <div class="bg-slate-900/70 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 mb-1">最終スコア</div>
+                    <div id="statScore" class="text-2xl font-black text-cyan-300">0</div>
+                </div>
+                <div class="bg-slate-900/70 border border-white/10 rounded-2xl p-3">
+                    <div class="text-[11px] text-slate-400 mb-1">最終順位</div>
+                    <div id="statRank" class="text-2xl font-black text-yellow-300">- 位</div>
+                </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button id="btnRetry" class="neon-btn neon-btn-cyan flex-1 py-3.5 px-5 rounded-2xl text-white font-bold text-sm sm:text-base cursor-pointer">
+                    もう一度遊ぶ
+                </button>
+                <button id="btnBackToTitle" class="neon-btn bg-slate-700 hover:bg-slate-600 flex-1 py-3.5 px-5 rounded-2xl text-white font-bold text-sm sm:text-base cursor-pointer border border-white/10">
+                    タイトルへ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas ? canvas.getContext('2d') : null;
+
+        const startScreen = document.getElementById('startScreen');
+        const resultScreen = document.getElementById('resultScreen');
+        const hudRanking = document.getElementById('hudRanking');
+        const hudControls = document.getElementById('hudControls');
+        const hudTopLeft = document.getElementById('hudTopLeft');
+        const splitGuide = document.getElementById('splitGuide');
+        const boostControls = document.getElementById('boostControls');
+        const btnBoostP1 = document.getElementById('btnBoostP1');
+        const btnBoostMain = document.getElementById('btnBoostMain');
+        const btnBoostMainLabel = document.getElementById('btnBoostMainLabel');
+        const rankingList = document.getElementById('rankingList');
+        const aliveCountEl = document.getElementById('aliveCount');
+        const controlsText = document.getElementById('controlsText');
+        const errorFallback = document.getElementById('errorFallback');
+        const errorMessage = document.getElementById('errorMessage');
+
+        const resultBadge = document.getElementById('resultBadge');
+        const resultTitle = document.getElementById('resultTitle');
+        const resultMessage = document.getElementById('resultMessage');
+        const statScore = document.getElementById('statScore');
+        const statRank = document.getElementById('statRank');
+
+        const CONFIG = {
+            BASE_SPEED: 3.1,
+            BOOST_SPEED: 5.2,
+            TURN_SPEED: 0.095,
+            DIRECT_TURN_SPEED: 0.35,
+            SEGMENT_SPACING: 6,
+            INITIAL_LENGTH: 16,
+            HEAD_RADIUS: 11,
+            ORB_COUNT: 75,
+            WORLD_PADDING: 0,
+            SELF_COLLISION_SAFE: true,
+        };
+
+        const SNAKE_COLORS = [
+            { name: 'シアン', main: '#06b6d4', glow: 'rgba(6, 182, 212, 0.7)', head: '#67e8f9' },
+            { name: 'ピンク', main: '#ec4899', glow: 'rgba(236, 72, 153, 0.7)', head: '#f9a8d4' },
+            { name: 'ライム', main: '#84cc16', glow: 'rgba(132, 204, 22, 0.7)', head: '#bef264' },
+            { name: 'イエロー', main: '#eab308', glow: 'rgba(234, 179, 8, 0.7)', head: '#fde047' },
+            { name: 'パープル', main: '#a855f7', glow: 'rgba(168, 85, 247, 0.7)', head: '#d8b4fe' },
+            { name: 'オレンジ', main: '#f97316', glow: 'rgba(249, 115, 22, 0.7)', head: '#fdba74' },
+        ];
+
+        let gameState = 'menu';
+        let gameMode = 'cpu';
+        const SHARED_ROOM_ID = 'GLOBAL01';
+        let onlineClientId = 'player_' + Math.random().toString(36).slice(2, 8);
+        let onlineChannel = null;
+        let lastOnlineSyncAt = 0;
+        let animationId = null;
+
+        let worldWidth = 800;
+        let worldHeight = 600;
+        let arenaWidth = 800;
+        let arenaHeight = 600;
+        let cameraX = 0;
+        let cameraY = 0;
+        let currentDpr = 1;
+
+        let snakes = [];
+        let demoSnakes = [];
+        let orbs = [];
+        let particles = [];
+        let defeatedCount = 0;
+
+        const keys = {};
+        const activePointers = new Map();
+        const boostState = {
+            cpu: false,
+            p1: false,
+            p2: false
+        };
+
+        function getBounds() {
+            if (gameMode === 'online') {
+                return { width: arenaWidth, height: arenaHeight };
+            }
+            return { width: worldWidth, height: worldHeight };
+        }
+
+        function updateCamera() {
+            if (gameMode === 'online' && (gameState === 'playing' || gameState === 'gameover')) {
+                const me = snakes.find(s => s.id === 'player1');
+                if (me && me.segments && me.segments[0]) {
+                    const targetX = me.segments[0].x - worldWidth * 0.5;
+                    const targetY = me.segments[0].y - worldHeight * 0.5;
+                    const maxCamX = Math.max(0, arenaWidth - worldWidth);
+                    const maxCamY = Math.max(0, arenaHeight - worldHeight);
+                    cameraX = Math.max(0, Math.min(maxCamX, targetX));
+                    cameraY = Math.max(0, Math.min(maxCamY, targetY));
+                    return;
+                }
+            }
+            cameraX = 0;
+            cameraY = 0;
+        }
+
+        function showErrorFallback(err) {
+            console.error('ネオンスネーク・バトル エラー:', err);
+            if (errorMessage) {
+                errorMessage.textContent = err && err.message ? err.message : '描画または初期化中にエラーが発生しました。';
+            }
+            if (errorFallback) {
+                errorFallback.classList.remove('hidden');
+            }
+        }
+
+        window.addEventListener('error', (event) => {
+            showErrorFallback(event.error || new Error(event.message || '予期せぬエラー'));
+        });
+
+        window.addEventListener('unhandledrejection', (event) => {
+            showErrorFallback(event.reason instanceof Error ? event.reason : new Error('非同期処理エラー'));
+        });
+
+        function resizeCanvas() {
+            if (!canvas || !ctx) return;
+
+            const rawW = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 800;
+            const rawH = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 600;
+
+            const w = Math.max(rawW, 300);
+            const h = Math.max(rawH, 300);
+            const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+
+            currentDpr = dpr;
+            worldWidth = w;
+            worldHeight = h;
+            // インターネット対戦のマップは通常画面の約5倍（面積比で5倍相当になるよう一辺を約√5倍に設定）
+            const scaleFactor = Math.sqrt(5);
+            arenaWidth = Math.round(w * scaleFactor);
+            arenaHeight = Math.round(h * scaleFactor);
+
+            canvas.width = Math.round(w * dpr);
+            canvas.height = Math.round(h * dpr);
+            canvas.style.width = w + 'px';
+            canvas.style.height = h + 'px';
+
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+            const bounds = getBounds();
+            const pad = Math.max(4, CONFIG.WORLD_PADDING + 12);
+            for (const s of [...snakes, ...demoSnakes]) {
+                if (s.controlScheme === 'remote') continue;
+                for (const seg of s.segments) {
+                    seg.x = Math.max(pad, Math.min(bounds.width - pad, seg.x));
+                    seg.y = Math.max(pad, Math.min(bounds.height - pad, seg.y));
+                }
+            }
+            for (const orb of orbs) {
+                orb.x = Math.max(pad, Math.min(bounds.width - pad, orb.x));
+                orb.y = Math.max(pad, Math.min(bounds.height - pad, orb.y));
+            }
+            updateCamera();
+        }
+
+        function angleDiff(target, current) {
+            let diff = target - current;
+            while (diff > Math.PI) diff -= Math.PI * 2;
+            while (diff < -Math.PI) diff += Math.PI * 2;
+            return diff;
+        }
+
+        function distSq(x1, y1, x2, y2) {
+            const dx = x1 - x2;
+            const dy = y1 - y2;
+            return dx * dx + dy * dy;
+        }
+
+        function spawnParticles(x, y, color, count = 8, speedMax = 4) {
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * speedMax + 1;
+                particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(angle) * speed,
+                    vy: Math.sin(angle) * speed,
+                    radius: Math.random() * 3.5 + 1.5,
+                    color,
+                    alpha: 1,
+                    decay: Math.random() * 0.03 + 0.02
+                });
+            }
+        }
+
+        function spawnOrb(x, y, value = 1, color = null, isBonus = false) {
+            const bounds = getBounds();
+            const pad = Math.max(10, CONFIG.WORLD_PADDING + 16);
+            const safeW = Math.max(120, bounds.width - pad * 2);
+            const safeH = Math.max(120, bounds.height - pad * 2);
+            const ox = x !== undefined ? x : Math.random() * safeW + pad;
+            const oy = y !== undefined ? y : Math.random() * safeH + pad;
+            const palette = ['#38bdf8', '#f472b6', '#a3e635', '#facc15', '#c084fc', '#fb923c'];
+            const orbColor = color || palette[Math.floor(Math.random() * palette.length)];
+
+            orbs.push({
+                x: Math.max(pad, Math.min(bounds.width - pad, ox)),
+                y: Math.max(pad, Math.min(bounds.height - pad, oy)),
+                radius: isBonus ? Math.random() * 2 + 6 : Math.random() * 2 + 4,
+                value,
+                color: orbColor,
+                isBonus,
+                pulsePhase: Math.random() * Math.PI * 2
+            });
+        }
+
+        function createSnake({ id, name, x, y, angle, color, isAI = false, controlScheme = 'p1' }) {
+            const segments = [];
+            for (let i = 0; i < CONFIG.INITIAL_LENGTH; i++) {
+                segments.push({
+                    x: x - Math.cos(angle) * i * CONFIG.SEGMENT_SPACING,
+                    y: y - Math.sin(angle) * i * CONFIG.SEGMENT_SPACING
+                });
+            }
+
+            return {
+                id,
+                name,
+                color,
+                isAI,
+                controlScheme,
+                angle,
+                targetAngle: angle,
+                speed: CONFIG.BASE_SPEED,
+                segments,
+                targetLength: CONFIG.INITIAL_LENGTH,
+                score: 0,
+                alive: true,
+                deathReason: '',
+                deathOrder: 0,
+                selfOverlapTimer: 0,
+                wallBounceTimer: 0,
+                lastSeen: performance.now()
+            };
+        }
+
+        function initDemoBackground() {
+            demoSnakes = [];
+            orbs = [];
+            particles = [];
+
+            const cx = worldWidth / 2;
+            const cy = worldHeight / 2;
+            const dist = Math.min(worldWidth, worldHeight) * 0.25;
+
+            for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * Math.PI * 2;
+                demoSnakes.push(createSnake({
+                    id: `demo_${i}`,
+                    name: `デモ${i + 1}`,
+                    x: cx + Math.cos(a) * dist,
+                    y: cy + Math.sin(a) * dist,
+                    angle: a + Math.PI / 2,
+                    color: SNAKE_COLORS[i],
+                    isAI: true
+                }));
+            }
+
+            const count = Math.max(30, Math.min(60, Math.floor((worldWidth * worldHeight) / 16000)));
+            for (let i = 0; i < count; i++) {
+                spawnOrb();
+            }
+        }
+
+        function updateDemoBackground() {
+            const pad = Math.max(24, CONFIG.WORLD_PADDING + 45);
+            for (const s of demoSnakes) {
+                const head = s.segments[0];
+                let desired = s.angle;
+
+                if (head.x < pad || head.x > worldWidth - pad || head.y < pad || head.y > worldHeight - pad) {
+                    desired = Math.atan2(worldHeight / 2 - head.y, worldWidth / 2 - head.x);
+                } else {
+                    let nearest = null;
+                    let bestD2 = Infinity;
+                    for (const orb of orbs) {
+                        const d2 = distSq(head.x, head.y, orb.x, orb.y);
+                        if (d2 < bestD2) {
+                            bestD2 = d2;
+                            nearest = orb;
+                        }
+                    }
+                    if (nearest) {
+                        desired = Math.atan2(nearest.y - head.y, nearest.x - head.x);
+                    }
+                }
+
+                const diff = angleDiff(desired, s.angle);
+                s.angle += Math.max(-CONFIG.TURN_SPEED * 0.75, Math.min(CONFIG.TURN_SPEED * 0.75, diff));
+
+                const nextHead = {
+                    x: head.x + Math.cos(s.angle) * (CONFIG.BASE_SPEED * 0.85),
+                    y: head.y + Math.sin(s.angle) * (CONFIG.BASE_SPEED * 0.85)
+                };
+                s.segments.unshift(nextHead);
+                while (s.segments.length > s.targetLength) {
+                    s.segments.pop();
+                }
+
+                for (let i = orbs.length - 1; i >= 0; i--) {
+                    const orb = orbs[i];
+                    if (distSq(nextHead.x, nextHead.y, orb.x, orb.y) < (CONFIG.HEAD_RADIUS + orb.radius + 4) ** 2) {
+                        s.targetLength = Math.min(28, s.targetLength + 0.5);
+                        spawnParticles(orb.x, orb.y, orb.color, 4, 2);
+                        orbs.splice(i, 1);
+                    }
+                }
+            }
+
+            const targetOrbs = Math.max(30, Math.min(60, Math.floor((worldWidth * worldHeight) / 16000)));
+            if (orbs.length < targetOrbs && Math.random() < 0.2) {
+                spawnOrb();
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.94;
+                p.vy *= 0.94;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function initSharedOnlineRoom() {
+            try {
+                if (onlineChannel) {
+                    onlineChannel.close();
+                    onlineChannel = null;
+                }
+                if (typeof BroadcastChannel !== 'undefined') {
+                    onlineChannel = new BroadcastChannel('neon_snake_room_' + SHARED_ROOM_ID);
+                    onlineChannel.onmessage = (event) => {
+                        const msg = event.data;
+                        if (!msg || msg.room !== SHARED_ROOM_ID || msg.senderId === onlineClientId) return;
+                        if (msg.type === 'state' && msg.snake) {
+                            const existing = snakes.find(s => s.id === msg.snake.id);
+                            if (existing) {
+                                existing.segments = Array.isArray(msg.snake.segments) && msg.snake.segments.length ? msg.snake.segments : existing.segments;
+                                existing.angle = typeof msg.snake.angle === 'number' ? msg.snake.angle : existing.angle;
+                                existing.score = typeof msg.snake.score === 'number' ? msg.snake.score : existing.score;
+                                existing.alive = msg.snake.alive !== false;
+                                existing.lastSeen = performance.now();
+                            } else if (gameState === 'playing' && gameMode === 'online') {
+                                const peerColor = SNAKE_COLORS[snakes.length % SNAKE_COLORS.length];
+                                const peerSnake = createSnake({
+                                    id: msg.snake.id,
+                                    name: msg.snake.name || 'オンラインプレイヤー',
+                                    x: worldWidth * 0.5,
+                                    y: worldHeight * 0.5,
+                                    angle: msg.snake.angle || 0,
+                                    color: peerColor,
+                                    isAI: false,
+                                    controlScheme: 'remote'
+                                });
+                                peerSnake.segments = msg.snake.segments || peerSnake.segments;
+                                peerSnake.score = msg.snake.score || 0;
+                                peerSnake.lastSeen = performance.now();
+                                snakes.push(peerSnake);
+                            }
+                        }
+                    };
+                }
+            } catch (_) {}
+        }
+
+        function broadcastOnlineState() {
+            if (gameMode !== 'online' || gameState !== 'playing') return;
+            const now = performance.now();
+            if (now - lastOnlineSyncAt < 65) return;
+            lastOnlineSyncAt = now;
+            const me = snakes.find(s => s.id === 'player1');
+            if (!me || !onlineChannel) return;
+            try {
+                onlineChannel.postMessage({
+                    room: SHARED_ROOM_ID,
+                    senderId: onlineClientId,
+                    type: 'state',
+                    snake: {
+                        id: onlineClientId,
+                        name: me.name,
+                        angle: me.angle,
+                        score: me.score,
+                        alive: me.alive,
+                        segments: me.segments.slice(0, 40)
+                    }
+                });
+            } catch (_) {}
+        }
+
+        function initGame(mode) {
+            gameMode = mode;
+            gameState = 'playing';
+            snakes = [];
+            demoSnakes = [];
+            orbs = [];
+            particles = [];
+            defeatedCount = 0;
+            activePointers.clear();
+            boostState.cpu = false;
+            boostState.p1 = false;
+            boostState.p2 = false;
+
+            const bounds = getBounds();
+            const pad = 110;
+            const cx = bounds.width / 2;
+            const cy = bounds.height / 2;
+
+            if (mode === 'cpu') {
+                snakes.push(createSnake({
+                    id: 'player1',
+                    name: 'あなた',
+                    x: cx,
+                    y: cy,
+                    angle: 0,
+                    color: SNAKE_COLORS[0],
+                    isAI: false,
+                    controlScheme: 'cpu_player'
+                }));
+
+                const aiNames = ['ネオンAI', 'サイバー', 'パルス', 'ボルト', 'ノヴァ'];
+                for (let i = 0; i < 5; i++) {
+                    const spawnAngle = (i / 5) * Math.PI * 2;
+                    const dist = Math.min(bounds.width, bounds.height) * 0.34;
+                    const sx = Math.max(pad, Math.min(bounds.width - pad, cx + Math.cos(spawnAngle) * dist));
+                    const sy = Math.max(pad, Math.min(bounds.height - pad, cy + Math.sin(spawnAngle) * dist));
+                    snakes.push(createSnake({
+                        id: `ai_${i}`,
+                        name: aiNames[i],
+                        x: sx,
+                        y: sy,
+                        angle: spawnAngle + Math.PI,
+                        color: SNAKE_COLORS[i + 1],
+                        isAI: true
+                    }));
+                }
+
+                controlsText.innerHTML = `
+                    <div class="font-bold text-cyan-300 mb-0.5">操作方法（1人プレイ）</div>
+                    <div>• スティック／ドラッグで狙った方向へすぐ進行</div>
+                    <div>• 自分の体があってもそのまま進める！</div>
+                    <div>• 右下ボタン（またはSpace）でダッシュ</div>
+                `;
+                splitGuide.classList.add('hidden');
+                btnBoostP1.classList.add('hidden');
+                btnBoostMainLabel.textContent = 'ダッシュ';
+                btnBoostMain.className = 'boost-btn pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-cyan-500/25 border-2 border-cyan-400/70 backdrop-blur-md flex flex-col items-center justify-center text-cyan-200 shadow-[0_0_20px_rgba(6,182,212,0.4)]';
+            } else if (mode === 'online') {
+                initSharedOnlineRoom();
+                snakes.push(createSnake({
+                    id: 'player1',
+                    name: 'あなた (' + SHARED_ROOM_ID + ')',
+                    x: cx,
+                    y: cy,
+                    angle: 0,
+                    color: SNAKE_COLORS[0],
+                    isAI: false,
+                    controlScheme: 'cpu_player'
+                }));
+
+                // 共通オンラインルーム内のボットたち（広い5倍マップに配置）
+                const onlineBots = ['BOT-アーク', 'BOT-ルナ', 'BOT-ゼクス', 'BOT-ソラ', 'BOT-レイ', 'BOT-キオ'];
+                for (let i = 0; i < onlineBots.length; i++) {
+                    const spawnAngle = (i / onlineBots.length) * Math.PI * 2;
+                    const dist = Math.min(bounds.width, bounds.height) * 0.28;
+                    const sx = Math.max(pad, Math.min(bounds.width - pad, cx + Math.cos(spawnAngle) * dist));
+                    const sy = Math.max(pad, Math.min(bounds.height - pad, cy + Math.sin(spawnAngle) * dist));
+                    snakes.push(createSnake({
+                        id: `online_bot_${i}`,
+                        name: onlineBots[i],
+                        x: sx,
+                        y: sy,
+                        angle: spawnAngle + Math.PI,
+                        color: SNAKE_COLORS[i % SNAKE_COLORS.length],
+                        isAI: true
+                    }));
+                }
+
+                controlsText.innerHTML = `
+                    <div class="font-bold text-amber-300 mb-0.5">共通オンラインルーム: ${SHARED_ROOM_ID}</div>
+                    <div>• 自分中心の視点＆広大な5倍マップ！</div>
+                    <div>• ボットや他プレイヤーと対戦・右下でダッシュ</div>
+                `;
+                splitGuide.classList.add('hidden');
+                btnBoostP1.classList.add('hidden');
+                btnBoostMainLabel.textContent = 'ダッシュ';
+                btnBoostMain.className = 'boost-btn pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-amber-500/25 border-2 border-amber-400/70 backdrop-blur-md flex flex-col items-center justify-center text-amber-200 shadow-[0_0_20px_rgba(245,158,11,0.4)]';
+            } else {
+                const p1x = Math.max(pad, worldWidth * 0.25);
+                const p2x = Math.min(worldWidth - pad, worldWidth * 0.75);
+                snakes.push(createSnake({
+                    id: 'player1',
+                    name: 'P1 (シアン)',
+                    x: p1x,
+                    y: cy,
+                    angle: 0,
+                    color: SNAKE_COLORS[0],
+                    isAI: false,
+                    controlScheme: 'wasd'
+                }));
+                snakes.push(createSnake({
+                    id: 'player2',
+                    name: 'P2 (ピンク)',
+                    x: p2x,
+                    y: cy,
+                    angle: Math.PI,
+                    color: SNAKE_COLORS[1],
+                    isAI: false,
+                    controlScheme: 'arrows'
+                }));
+
+                controlsText.innerHTML = `
+                    <div class="font-bold text-pink-300 mb-0.5">操作方法（2人対戦・iPad対応）</div>
+                    <div>• <span class="text-cyan-300 font-bold">P1</span>: 左スティック／左画面ドラッグ / WASD</div>
+                    <div>• <span class="text-pink-300 font-bold">P2</span>: 右スティック／右画面ドラッグ / 矢印</div>
+                `;
+                splitGuide.classList.remove('hidden');
+                btnBoostP1.classList.remove('hidden');
+                btnBoostMainLabel.textContent = 'P2ダッシュ';
+                btnBoostMain.className = 'boost-btn pointer-events-auto w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-pink-500/25 border-2 border-pink-400/70 backdrop-blur-md flex flex-col items-center justify-center text-pink-200 shadow-[0_0_20px_rgba(236,72,153,0.4)]';
+            }
+
+            const orbDensityBase = mode === 'online' ? arenaWidth * arenaHeight : worldWidth * worldHeight;
+            const maxOrbsCap = mode === 'online' ? 240 : CONFIG.ORB_COUNT;
+            const initialOrbs = Math.max(45, Math.min(maxOrbsCap, Math.floor(orbDensityBase / 14000)));
+            for (let i = 0; i < initialOrbs; i++) {
+                spawnOrb();
+            }
+
+            updateCamera();
+
+            startScreen.classList.add('hidden');
+            resultScreen.classList.add('hidden');
+            hudRanking.classList.remove('hidden');
+            hudControls.classList.remove('hidden');
+            hudTopLeft.classList.remove('hidden');
+            boostControls.classList.remove('hidden');
+
+            updateRankingUI();
+        }
+
+        function killSnake(snake, reason) {
+            if (!snake.alive) return;
+            snake.alive = false;
+            snake.deathReason = reason;
+            defeatedCount++;
+            snake.deathOrder = defeatedCount;
+
+            const head = snake.segments[0];
+            spawnParticles(head.x, head.y, snake.color.main, 24, 6);
+
+            for (let i = 0; i < snake.segments.length; i += 2) {
+                const seg = snake.segments[i];
+                const jitterX = (Math.random() - 0.5) * 14;
+                const jitterY = (Math.random() - 0.5) * 14;
+                spawnOrb(seg.x + jitterX, seg.y + jitterY, 2, snake.color.head, true);
+                if (i % 4 === 0) {
+                    spawnParticles(seg.x, seg.y, snake.color.head, 3, 3);
+                }
+            }
+
+            checkGameOver();
+        }
+
+        function checkGameOver() {
+            if (gameMode === 'cpu' || gameMode === 'online') {
+                const player = snakes.find(s => s.id === 'player1');
+                const aliveSnakes = snakes.filter(s => s.alive);
+
+                if (!player || !player.alive) {
+                    const rank = aliveSnakes.length + 1;
+                    showResult({
+                        isVictory: false,
+                        badge: 'GAME OVER',
+                        title: '敗北...',
+                        message: player ? player.deathReason : 'ゲーム終了',
+                        score: player ? player.score : 0,
+                        rank: `${rank} 位`
+                    });
+                } else if (aliveSnakes.length === 1 && player.alive) {
+                    showResult({
+                        isVictory: true,
+                        badge: 'VICTORY!',
+                        title: '完全勝利！',
+                        message: 'すべてのライバルを撃破しました！',
+                        score: player.score,
+                        rank: '1 位'
+                    });
+                }
+            } else {
+                const p1 = snakes[0];
+                const p2 = snakes[1];
+                if (!p1.alive && !p2.alive) {
+                    showResult({
+                        isVictory: false,
+                        badge: 'DRAW',
+                        title: '引き分け！',
+                        message: '両者同時に力尽きました',
+                        score: `${p1.score} - ${p2.score}`,
+                        rank: '同率1位'
+                    });
+                } else if (!p1.alive) {
+                    showResult({
+                        isVictory: true,
+                        badge: 'WINNER!',
+                        title: 'P2（ピンク）の勝利！',
+                        message: `P1が${p1.deathReason}`,
+                        score: `${p2.score} pt`,
+                        rank: '1 位'
+                    });
+                } else if (!p2.alive) {
+                    showResult({
+                        isVictory: true,
+                        badge: 'WINNER!',
+                        title: 'P1（シアン）の勝利！',
+                        message: `P2が${p2.deathReason}`,
+                        score: `${p1.score} pt`,
+                        rank: '1 位'
+                    });
+                }
+            }
+        }
+
+        function showResult({ isVictory, badge, title, message, score, rank }) {
+            gameState = 'gameover';
+            resultBadge.textContent = badge;
+            if (isVictory) {
+                resultBadge.className = 'inline-block mb-2 px-3 py-1 rounded-full text-xs font-bold tracking-widest bg-cyan-500/20 text-cyan-300 border border-cyan-400/30';
+                resultTitle.className = 'text-2xl sm:text-4xl font-black mb-2 text-cyan-300';
+            } else {
+                resultBadge.className = 'inline-block mb-2 px-3 py-1 rounded-full text-xs font-bold tracking-widest bg-pink-500/20 text-pink-300 border border-pink-400/30';
+                resultTitle.className = 'text-2xl sm:text-4xl font-black mb-2 text-pink-400';
+            }
+            resultTitle.textContent = title;
+            resultMessage.textContent = message;
+            statScore.textContent = score;
+            statRank.textContent = rank;
+
+            resultScreen.classList.remove('hidden');
+        }
+
+        function updateAI(snake) {
+            const bounds = getBounds();
+            const head = snake.segments[0];
+            const pad = Math.max(30, CONFIG.WORLD_PADDING + 65);
+            let desiredAngle = snake.angle;
+
+            let avoidWall = false;
+            let wx = 0, wy = 0;
+            if (head.x < pad) { wx += 1; avoidWall = true; }
+            if (head.x > bounds.width - pad) { wx -= 1; avoidWall = true; }
+            if (head.y < pad) { wy += 1; avoidWall = true; }
+            if (head.y > bounds.height - pad) { wy -= 1; avoidWall = true; }
+
+            if (avoidWall) {
+                desiredAngle = Math.atan2(wy, wx);
+            } else {
+                let dangerX = 0, dangerY = 0;
+                let dangerCount = 0;
+                const checkRadiusSq = 85 * 85;
+
+                for (const other of snakes) {
+                    if (!other.alive || other.id === snake.id) continue;
+                    for (let i = 0; i < other.segments.length; i += 2) {
+                        const seg = other.segments[i];
+                        const d2 = distSq(head.x, head.y, seg.x, seg.y);
+                        if (d2 < checkRadiusSq && d2 > 1) {
+                            const weight = 1 - Math.sqrt(d2) / 85;
+                            dangerX += (head.x - seg.x) * weight;
+                            dangerY += (head.y - seg.y) * weight;
+                            dangerCount++;
+                        }
+                    }
+                }
+
+                if (dangerCount > 0) {
+                    desiredAngle = Math.atan2(dangerY, dangerX);
+                } else {
+                    let bestOrb = null;
+                    let bestScore = -Infinity;
+                    for (const orb of orbs) {
+                        const d2 = distSq(head.x, head.y, orb.x, orb.y);
+                        const score = (orb.isBonus ? 25000 : 10000) / (d2 + 100);
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestOrb = orb;
+                        }
+                    }
+                    if (bestOrb) {
+                        desiredAngle = Math.atan2(bestOrb.y - head.y, bestOrb.x - head.x);
+                    }
+                }
+            }
+
+            const diff = angleDiff(desiredAngle, snake.angle);
+            snake.angle += Math.max(-CONFIG.TURN_SPEED * 0.9, Math.min(CONFIG.TURN_SPEED * 0.9, diff));
+        }
+
+        function updatePlayerInput(snake) {
+            let inputX = 0;
+            let inputY = 0;
+
+            if (snake.controlScheme === 'wasd' || snake.controlScheme === 'cpu_player') {
+                if (keys['KeyW']) inputY -= 1;
+                if (keys['KeyS']) inputY += 1;
+                if (keys['KeyA']) inputX -= 1;
+                if (keys['KeyD']) inputX += 1;
+            }
+            if (snake.controlScheme === 'arrows' || snake.controlScheme === 'cpu_player') {
+                if (keys['ArrowUp']) inputY -= 1;
+                if (keys['ArrowDown']) inputY += 1;
+                if (keys['ArrowLeft']) inputX -= 1;
+                if (keys['ArrowRight']) inputX += 1;
+            }
+
+            let isBoosting = false;
+            if (snake.controlScheme === 'cpu_player') isBoosting = boostState.cpu;
+            else if (snake.controlScheme === 'wasd') isBoosting = boostState.p1;
+            else if (snake.controlScheme === 'arrows') isBoosting = boostState.p2;
+            snake.speed = isBoosting ? CONFIG.BOOST_SPEED : CONFIG.BASE_SPEED;
+
+            if (isBoosting && Math.random() < 0.6) {
+                const tail = snake.segments[Math.min(snake.segments.length - 1, 3)];
+                spawnParticles(tail.x, tail.y, snake.color.head, 1, 1.5);
+            }
+
+            if (inputX !== 0 || inputY !== 0) {
+                const targetAngle = Math.atan2(inputY, inputX);
+                const diff = angleDiff(targetAngle, snake.angle);
+                snake.angle += Math.max(-CONFIG.DIRECT_TURN_SPEED, Math.min(CONFIG.DIRECT_TURN_SPEED, diff));
+            } else {
+                const targetRole = snake.controlScheme === 'cpu_player' ? 'cpu' : (snake.controlScheme === 'wasd' ? 'p1' : 'p2');
+                let matchedPointer = null;
+                for (const p of activePointers.values()) {
+                    if (p.role === targetRole) {
+                        matchedPointer = p;
+                        break;
+                    }
+                }
+
+                if (matchedPointer) {
+                    if (gameMode === 'cpu' || gameMode === 'online') {
+                        const head = snake.segments[0];
+                        const worldPointerX = matchedPointer.currX + cameraX;
+                        const worldPointerY = matchedPointer.currY + cameraY;
+                        const dx = worldPointerX - head.x;
+                        const dy = worldPointerY - head.y;
+                        if (dx * dx + dy * dy > 36) {
+                            const targetAngle = Math.atan2(dy, dx);
+                            const diff = angleDiff(targetAngle, snake.angle);
+                            snake.angle += Math.max(-CONFIG.DIRECT_TURN_SPEED, Math.min(CONFIG.DIRECT_TURN_SPEED, diff));
+                        }
+                    } else if (matchedPointer.angle !== null) {
+                        const diff = angleDiff(matchedPointer.angle, snake.angle);
+                        snake.angle += Math.max(-CONFIG.DIRECT_TURN_SPEED, Math.min(CONFIG.DIRECT_TURN_SPEED, diff));
+                    }
+                }
+            }
+        }
+
+        function updateGame() {
+            if (gameState !== 'playing') return;
+
+            const bounds = getBounds();
+            const pad = Math.max(2, CONFIG.WORLD_PADDING);
+
+            for (const snake of snakes) {
+                if (!snake.alive) continue;
+                if (snake.controlScheme === 'remote') continue;
+
+                if (snake.selfOverlapTimer > 0) snake.selfOverlapTimer = Math.max(0, snake.selfOverlapTimer - 0.05);
+                if (snake.wallBounceTimer > 0) snake.wallBounceTimer = Math.max(0, snake.wallBounceTimer - 0.05);
+
+                if (snake.isAI) {
+                    updateAI(snake);
+                } else {
+                    updatePlayerInput(snake);
+                }
+
+                const head = snake.segments[0];
+                const newHead = {
+                    x: head.x + Math.cos(snake.angle) * snake.speed,
+                    y: head.y + Math.sin(snake.angle) * snake.speed
+                };
+                snake.segments.unshift(newHead);
+
+                while (snake.segments.length > snake.targetLength) {
+                    snake.segments.pop();
+                }
+
+                let bounced = false;
+                const minX = pad + CONFIG.HEAD_RADIUS;
+                const maxX = bounds.width - pad - CONFIG.HEAD_RADIUS;
+                const minY = pad + CONFIG.HEAD_RADIUS;
+                const maxY = bounds.height - pad - CONFIG.HEAD_RADIUS;
+
+                if (newHead.x < minX) {
+                    newHead.x = minX;
+                    snake.angle = Math.atan2(Math.sin(snake.angle), Math.abs(Math.cos(snake.angle)));
+                    bounced = true;
+                } else if (newHead.x > maxX) {
+                    newHead.x = maxX;
+                    snake.angle = Math.atan2(Math.sin(snake.angle), -Math.abs(Math.cos(snake.angle)));
+                    bounced = true;
+                }
+
+                if (newHead.y < minY) {
+                    newHead.y = minY;
+                    snake.angle = Math.atan2(Math.abs(Math.sin(snake.angle)), Math.cos(snake.angle));
+                    bounced = true;
+                } else if (newHead.y > maxY) {
+                    newHead.y = maxY;
+                    snake.angle = Math.atan2(-Math.abs(Math.sin(snake.angle)), Math.cos(snake.angle));
+                    bounced = true;
+                }
+
+                if (bounced) {
+                    snake.wallBounceTimer = 1;
+                    spawnParticles(newHead.x, newHead.y, '#38bdf8', 7, 2.8);
+                }
+
+                for (let i = orbs.length - 1; i >= 0; i--) {
+                    const orb = orbs[i];
+                    const hitDist = CONFIG.HEAD_RADIUS + orb.radius + 3;
+                    if (distSq(newHead.x, newHead.y, orb.x, orb.y) < hitDist * hitDist) {
+                        snake.score += orb.value * 10;
+                        snake.targetLength += orb.isBonus ? 3 : 1.5;
+                        spawnParticles(orb.x, orb.y, orb.color, orb.isBonus ? 10 : 5, orb.isBonus ? 3.5 : 2.2);
+                        orbs.splice(i, 1);
+                    }
+                }
+            }
+
+            for (const snake of snakes) {
+                if (!snake.alive) continue;
+                const head = snake.segments[0];
+
+                for (const other of snakes) {
+                    if (!other.alive) continue;
+
+                    if (other.id === snake.id) {
+                        if (CONFIG.SELF_COLLISION_SAFE) {
+                            for (let i = 10; i < snake.segments.length; i++) {
+                                const seg = snake.segments[i];
+                                const safeDist = CONFIG.HEAD_RADIUS + 6;
+                                if (distSq(head.x, head.y, seg.x, seg.y) < safeDist * safeDist) {
+                                    if (snake.selfOverlapTimer <= 0.1) {
+                                        spawnParticles(head.x, head.y, snake.color.head, 2, 1.5);
+                                    }
+                                    snake.selfOverlapTimer = 1;
+                                    break;
+                                }
+                            }
+                        }
+                        continue;
+                    }
+
+                    for (let i = 1; i < other.segments.length; i++) {
+                        const seg = other.segments[i];
+                        const hitDist = CONFIG.HEAD_RADIUS + 7;
+                        if (distSq(head.x, head.y, seg.x, seg.y) < hitDist * hitDist) {
+                            killSnake(snake, `${other.name}に衝突しました`);
+                            break;
+                        }
+                    }
+                    if (!snake.alive) break;
+                }
+            }
+
+            const orbDensityBase = gameMode === 'online' ? arenaWidth * arenaHeight : worldWidth * worldHeight;
+            const maxOrbsCap = gameMode === 'online' ? 240 : CONFIG.ORB_COUNT;
+            const targetOrbs = Math.max(40, Math.min(maxOrbsCap, Math.floor(orbDensityBase / 14000)));
+            if (orbs.length < targetOrbs && Math.random() < 0.35) {
+                spawnOrb();
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= 0.94;
+                p.vy *= 0.94;
+                p.alpha -= p.decay;
+                if (p.alpha <= 0) {
+                    particles.splice(i, 1);
+                }
+            }
+
+            updateCamera();
+            updateRankingUI();
+            broadcastOnlineState();
+        }
+
+        function updateRankingUI() {
+            const sorted = [...snakes].sort((a, b) => {
+                if (a.alive !== b.alive) return a.alive ? -1 : 1;
+                return b.score - a.score;
+            });
+
+            const aliveCount = snakes.filter(s => s.alive).length;
+            aliveCountEl.textContent = `生存: ${aliveCount}`;
+
+            rankingList.innerHTML = sorted.map((s, idx) => {
+                const statusClass = s.alive ? 'opacity-100' : 'opacity-40 line-through';
+                const highlight = s.id === 'player1' ? 'bg-white/10 ring-1 ring-cyan-400/50' : '';
+                return `
+                    <li class="flex items-center justify-between px-2 py-1 rounded-lg ${highlight} ${statusClass}">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <span class="text-slate-400 font-bold w-4 text-center">${idx + 1}</span>
+                            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${s.color.main}; box-shadow: 0 0 8px ${s.color.glow};"></span>
+                            <span class="truncate font-bold text-slate-100">${s.name}</span>
+                        </div>
+                        <span class="font-mono font-bold text-cyan-200 ml-2">${s.score}</span>
+                    </li>
+                `;
+            }).join('');
+        }
+
+        function drawBackground() {
+            if (!ctx) return;
+            ctx.setTransform(currentDpr, 0, 0, currentDpr, 0, 0);
+
+            const grad = ctx.createRadialGradient(
+                worldWidth * 0.5,
+                worldHeight * 0.5,
+                20,
+                worldWidth * 0.5,
+                worldHeight * 0.5,
+                Math.max(worldWidth, worldHeight) * 0.75
+            );
+            grad.addColorStop(0, '#0f1b38');
+            grad.addColorStop(1, '#070b1a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, worldWidth, worldHeight);
+
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+
+            const bounds = getBounds();
+            const gridSize = 48;
+            const startX = Math.floor(cameraX / gridSize) * gridSize;
+            const endX = Math.min(bounds.width, cameraX + worldWidth + gridSize);
+            const startY = Math.floor(cameraY / gridSize) * gridSize;
+            const endY = Math.min(bounds.height, cameraY + worldHeight + gridSize);
+
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = startX; x <= endX; x += gridSize) {
+                ctx.moveTo(x, Math.max(0, cameraY));
+                ctx.lineTo(x, Math.min(bounds.height, cameraY + worldHeight));
+            }
+            for (let y = startY; y <= endY; y += gridSize) {
+                ctx.moveTo(Math.max(0, cameraX), y);
+                ctx.lineTo(Math.min(bounds.width, cameraX + worldWidth), y);
+            }
+            ctx.stroke();
+
+            const pad = CONFIG.WORLD_PADDING;
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 3;
+            ctx.shadowColor = '#06b6d4';
+            ctx.shadowBlur = 14;
+            ctx.strokeRect(pad + 1.5, pad + 1.5, Math.max(10, bounds.width - (pad + 1.5) * 2), Math.max(10, bounds.height - (pad + 1.5) * 2));
+            ctx.restore();
+        }
+
+        function drawOrbs(time) {
+            if (!ctx) return;
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+            for (const orb of orbs) {
+                if (
+                    orb.x < cameraX - 30 || orb.x > cameraX + worldWidth + 30 ||
+                    orb.y < cameraY - 30 || orb.y > cameraY + worldHeight + 30
+                ) {
+                    continue;
+                }
+                const pulse = Math.sin(time * 0.005 + orb.pulsePhase) * 1.3;
+                const r = Math.max(2, orb.radius + pulse);
+
+                ctx.save();
+                ctx.beginPath();
+                ctx.arc(orb.x, orb.y, r, 0, Math.PI * 2);
+                ctx.fillStyle = orb.color;
+                ctx.shadowColor = orb.color;
+                ctx.shadowBlur = orb.isBonus ? 18 : 10;
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.arc(orb.x - r * 0.25, orb.y - r * 0.25, r * 0.35, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.75)';
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        function drawSnakeList(list, showLabels = true) {
+            if (!ctx) return;
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+            for (const snake of list) {
+                if (!snake.alive) continue;
+
+                const segs = snake.segments;
+                const color = snake.color;
+
+                for (let i = segs.length - 1; i >= 0; i--) {
+                    const seg = segs[i];
+                    if (
+                        seg.x < cameraX - 40 || seg.x > cameraX + worldWidth + 40 ||
+                        seg.y < cameraY - 40 || seg.y > cameraY + worldHeight + 40
+                    ) {
+                        continue;
+                    }
+                    const isHead = i === 0;
+                    const ratio = 1 - (i / Math.max(1, segs.length)) * 0.35;
+                    const r = isHead ? CONFIG.HEAD_RADIUS : (CONFIG.HEAD_RADIUS - 1.5) * ratio;
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, Math.max(2, r), 0, Math.PI * 2);
+                    const isSelfGlowing = snake.selfOverlapTimer > 0 && i > 8;
+                    ctx.fillStyle = isHead ? color.head : (isSelfGlowing ? color.head : color.main);
+
+                    if (isHead || i % 4 === 0 || isSelfGlowing) {
+                        ctx.shadowColor = isSelfGlowing ? '#ffffff' : color.glow;
+                        ctx.shadowBlur = isHead ? 16 : (isSelfGlowing ? 14 : 8);
+                    }
+                    ctx.fill();
+
+                    if (!isHead && i % 3 === 0) {
+                        ctx.fillStyle = 'rgba(255, 255, 255, 0.15)';
+                        ctx.beginPath();
+                        ctx.arc(seg.x, seg.y, r * 0.45, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+
+                const head = segs[0];
+                if (head) {
+                    const eyeOffsetForward = CONFIG.HEAD_RADIUS * 0.35;
+                    const eyeOffsetSide = CONFIG.HEAD_RADIUS * 0.45;
+                    const perpX = -Math.sin(snake.angle);
+                    const perpY = Math.cos(snake.angle);
+                    const fwdX = Math.cos(snake.angle);
+                    const fwdY = Math.sin(snake.angle);
+
+                    const leftEyeX = head.x + fwdX * eyeOffsetForward + perpX * eyeOffsetSide;
+                    const leftEyeY = head.y + fwdY * eyeOffsetForward + perpY * eyeOffsetSide;
+                    const rightEyeX = head.x + fwdX * eyeOffsetForward - perpX * eyeOffsetSide;
+                    const rightEyeY = head.y + fwdY * eyeOffsetForward - perpY * eyeOffsetSide;
+
+                    ctx.save();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.beginPath();
+                    ctx.arc(leftEyeX, leftEyeY, 3.2, 0, Math.PI * 2);
+                    ctx.arc(rightEyeX, rightEyeY, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#070b1a';
+                    ctx.beginPath();
+                    ctx.arc(leftEyeX + fwdX * 1.1, leftEyeY + fwdY * 1.1, 1.6, 0, Math.PI * 2);
+                    ctx.arc(rightEyeX + fwdX * 1.1, rightEyeY + fwdY * 1.1, 1.6, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (showLabels) {
+                        ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+                        ctx.textAlign = 'center';
+                        ctx.fillStyle = 'rgba(248, 250, 252, 0.9)';
+                        ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+                        ctx.shadowBlur = 4;
+                        ctx.fillText(snake.name, head.x, head.y - CONFIG.HEAD_RADIUS - 8);
+                    }
+                    ctx.restore();
+                }
+            }
+            ctx.restore();
+        }
+
+        function drawParticles() {
+            if (!ctx) return;
+            ctx.save();
+            ctx.translate(-cameraX, -cameraY);
+            for (const p of particles) {
+                if (p.alpha <= 0) continue;
+                ctx.save();
+                ctx.globalAlpha = Math.max(0, Math.min(1, p.alpha));
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, Math.max(0.5, p.radius), 0, Math.PI * 2);
+                ctx.fillStyle = p.color;
+                ctx.shadowColor = p.color;
+                ctx.shadowBlur = 8;
+                ctx.fill();
+                ctx.restore();
+            }
+            ctx.restore();
+        }
+
+        function drawVirtualJoysticks() {
+            if (!ctx) return;
+            const maxRadius = 48;
+            const bottomMargin = Math.max(96, worldHeight * 0.16);
+
+            const hasP1Pointer = [...activePointers.values()].some(p => p.role === 'p1' || p.role === 'cpu');
+            const hasP2Pointer = [...activePointers.values()].some(p => p.role === 'p2');
+
+            if ((gameMode === 'cpu' || gameMode === 'online') && !hasP1Pointer) {
+                const guideX = Math.max(76, Math.min(120, worldWidth * 0.14));
+                const guideY = worldHeight - bottomMargin;
+                ctx.save();
+                ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.arc(guideX, guideY, maxRadius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.fillStyle = 'rgba(6, 182, 212, 0.45)';
+                ctx.beginPath();
+                ctx.arc(guideX, guideY, 18, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            } else if (gameMode === '2p') {
+                if (!hasP1Pointer) {
+                    const p1GuideX = Math.max(72, worldWidth * 0.14);
+                    const p1GuideY = worldHeight - bottomMargin;
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(6, 182, 212, 0.35)';
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath();
+                    ctx.arc(p1GuideX, p1GuideY, maxRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.fillStyle = 'rgba(6, 182, 212, 0.45)';
+                    ctx.beginPath();
+                    ctx.arc(p1GuideX, p1GuideY, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+                if (!hasP2Pointer) {
+                    const p2GuideX = Math.min(worldWidth - 72, worldWidth * 0.86);
+                    const p2GuideY = worldHeight - bottomMargin;
+                    ctx.save();
+                    ctx.strokeStyle = 'rgba(236, 72, 153, 0.35)';
+                    ctx.fillStyle = 'rgba(15, 23, 42, 0.25)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath();
+                    ctx.arc(p2GuideX, p2GuideY, maxRadius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.fillStyle = 'rgba(236, 72, 153, 0.45)';
+                    ctx.beginPath();
+                    ctx.arc(p2GuideX, p2GuideY, 18, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+            }
+
+            for (const p of activePointers.values()) {
+                const color = p.role === 'p2' ? '#ec4899' : '#06b6d4';
+                const glow = p.role === 'p2' ? 'rgba(236, 72, 153, 0.45)' : 'rgba(6, 182, 212, 0.45)';
+                const dx = p.currX - p.startX;
+                const dy = p.currY - p.startY;
+                const dist = Math.hypot(dx, dy);
+                const clampedDist = Math.min(dist, maxRadius);
+                const stickAngle = Math.atan2(dy, dx);
+                const stickX = p.startX + Math.cos(stickAngle) * clampedDist;
+                const stickY = p.startY + Math.sin(stickAngle) * clampedDist;
+
+                ctx.save();
+                ctx.strokeStyle = color;
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.4)';
+                ctx.lineWidth = 2.5;
+                ctx.globalAlpha = 0.72;
+                ctx.shadowColor = glow;
+                ctx.shadowBlur = 14;
+                ctx.beginPath();
+                ctx.arc(p.startX, p.startY, maxRadius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = color;
+                ctx.globalAlpha = 0.9;
+                ctx.beginPath();
+                ctx.arc(stickX, stickY, 20, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+        }
+
+        function gameLoop(time) {
+            try {
+                if (!canvas || !ctx || canvas.width === 0 || canvas.height === 0) {
+                    resizeCanvas();
+                }
+
+                drawBackground();
+
+                if (gameState === 'menu') {
+                    updateDemoBackground();
+                    drawOrbs(time || 0);
+                    drawSnakeList(demoSnakes, false);
+                    drawParticles();
+                } else if (gameState === 'playing' || gameState === 'gameover') {
+                    if (gameState === 'playing') {
+                        updateGame();
+                    }
+                    drawOrbs(time || 0);
+                    drawSnakeList(snakes, true);
+                    drawParticles();
+                    if (gameState === 'playing') {
+                        drawVirtualJoysticks();
+                    }
+                }
+            } catch (err) {
+                showErrorFallback(err);
+                return;
+            }
+
+            animationId = requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            keys[e.code] = true;
+            if (e.code === 'Space') {
+                boostState.cpu = true;
+                boostState.p1 = true;
+            }
+            if (e.code === 'ShiftRight') {
+                boostState.p2 = true;
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            keys[e.code] = false;
+            if (e.code === 'Space') {
+                boostState.cpu = false;
+                boostState.p1 = false;
+            }
+            if (e.code === 'ShiftRight') {
+                boostState.p2 = false;
+            }
+        });
+
+        if (canvas) {
+            canvas.addEventListener('pointerdown', (e) => {
+                if (gameState !== 'playing') return;
+                e.preventDefault();
+                try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+                if (gameMode === 'cpu' || gameMode === 'online') {
+                    activePointers.set(e.pointerId, {
+                        role: 'cpu',
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        currX: e.clientX,
+                        currY: e.clientY,
+                        angle: null,
+                        active: true
+                    });
+                } else {
+                    const role = e.clientX < worldWidth / 2 ? 'p1' : 'p2';
+                    activePointers.set(e.pointerId, {
+                        role,
+                        startX: e.clientX,
+                        startY: e.clientY,
+                        currX: e.clientX,
+                        currY: e.clientY,
+                        angle: null,
+                        active: true
+                    });
+                }
+            });
+
+            canvas.addEventListener('pointermove', (e) => {
+                if (gameState !== 'playing') return;
+                const p = activePointers.get(e.pointerId);
+                if (!p) return;
+                e.preventDefault();
+
+                p.currX = e.clientX;
+                p.currY = e.clientY;
+
+                const dx = p.currX - p.startX;
+                const dy = p.currY - p.startY;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > 6) {
+                    p.angle = Math.atan2(dy, dx);
+                }
+            });
+
+            function handlePointerUp(e) {
+                if (activePointers.has(e.pointerId)) {
+                    activePointers.delete(e.pointerId);
+                }
+            }
+            canvas.addEventListener('pointerup', handlePointerUp);
+            canvas.addEventListener('pointercancel', handlePointerUp);
+        }
+
+        function setupBoostButton(btn, role) {
+            if (!btn) return;
+            const onDown = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (role === 'main') {
+                    if (gameMode === 'cpu' || gameMode === 'online') boostState.cpu = true;
+                    else boostState.p2 = true;
+                } else {
+                    boostState[role] = true;
+                }
+                btn.classList.add('active');
+            };
+            const onUp = (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (role === 'main') {
+                    if (gameMode === 'cpu' || gameMode === 'online') boostState.cpu = false;
+                    else boostState.p2 = false;
+                } else {
+                    boostState[role] = false;
+                }
+                btn.classList.remove('active');
+            };
+            btn.addEventListener('pointerdown', onDown);
+            btn.addEventListener('pointerup', onUp);
+            btn.addEventListener('pointercancel', onUp);
+            btn.addEventListener('pointerleave', onUp);
+        }
+        setupBoostButton(btnBoostP1, 'p1');
+        setupBoostButton(btnBoostMain, 'main');
+
+        function returnToTitle() {
+            gameState = 'menu';
+            activePointers.clear();
+            startScreen.classList.remove('hidden');
+            resultScreen.classList.add('hidden');
+            hudRanking.classList.add('hidden');
+            hudControls.classList.add('hidden');
+            hudTopLeft.classList.add('hidden');
+            splitGuide.classList.add('hidden');
+            boostControls.classList.add('hidden');
+            initDemoBackground();
+        }
+
+        document.getElementById('btnModeCPU').addEventListener('click', () => initGame('cpu'));
+        document.getElementById('btnMode2P').addEventListener('click', () => initGame('2p'));
+        document.getElementById('btnModeOnline').addEventListener('click', () => initGame('online'));
+        document.getElementById('btnRetry').addEventListener('click', () => initGame(gameMode));
+        document.getElementById('btnBackToTitle').addEventListener('click', returnToTitle);
+        document.getElementById('btnQuit').addEventListener('click', returnToTitle);
+        document.getElementById('btnReloadSafe').addEventListener('click', () => {
+            if (errorFallback) errorFallback.classList.add('hidden');
+            startApp();
+        });
+
+        window.addEventListener('resize', resizeCanvas);
+
+        let appStarted = false;
+        function startApp() {
+            if (appStarted) return;
+            appStarted = true;
+            try {
+                resizeCanvas();
+                initDemoBackground();
+                if (animationId) cancelAnimationFrame(animationId);
+                animationId = requestAnimationFrame(gameLoop);
+            } catch (err) {
+                showErrorFallback(err);
+            }
+        }
+
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            startApp();
+        } else {
+            document.addEventListener('DOMContentLoaded', startApp);
+        }
+        window.addEventListener('load', () => {
+            resizeCanvas();
+            if (!appStarted) startApp();
+        });
+    </script>
+
+<style id="nova-game-controls-style">
+  #nova-game-controls{position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:9999;display:flex;gap:8px;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+  #nova-game-controls button{appearance:none;border:1px solid rgba(255,255,255,.16);border-radius:10px;padding:8px 12px;background:rgba(10,15,30,.82);color:#f8fafc;font-weight:700;font-size:12px;line-height:1;cursor:pointer;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 4px 18px rgba(0,0,0,.28)}
+  #nova-game-controls button:hover{background:rgba(30,41,59,.92)}
+  #nova-game-controls button:active{transform:translateY(1px)}
+  body.nova-game-preview #nova-game-controls{top:10px;left:auto;right:10px;transform:none}
+</style>
+<div id="nova-game-controls" aria-label="Nova game controls">
+  <button id="nova-back-button" type="button">← Novaに戻る</button>
+  <button id="nova-fullscreen-button" type="button">⛶ 全画面</button>
+</div>
+<script id="nova-game-controls-script">
+(()=>{const back=document.getElementById('nova-back-button');const fullscreen=document.getElementById('nova-fullscreen-button');
+if(window.self!==window.top)document.body.classList.add('nova-game-preview');
+back?.addEventListener('click',()=>{if(window.history.length>1)window.history.back();else window.location.href='/'});
+const label=()=>{const active=document.fullscreenElement||document.webkitFullscreenElement;if(fullscreen)fullscreen.textContent=active?'⛶ 全画面終了':'⛶ 全画面'};
+fullscreen?.addEventListener('click',async()=>{try{const active=document.fullscreenElement||document.webkitFullscreenElement;if(active){if(document.exitFullscreen)await document.exitFullscreen();else if(document.webkitExitFullscreen)document.webkitExitFullscreen()}else{const target=document.documentElement;if(target.requestFullscreen)await target.requestFullscreen();else if(target.webkitRequestFullscreen)await target.webkitRequestFullscreen()}}catch(e){console.warn('Fullscreen request failed:',e)}label()});
+document.addEventListener('fullscreenchange',label);document.addEventListener('webkitfullscreenchange',label);label()})();
+</script>
+</body>
+</html>
