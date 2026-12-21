@@ -573,7 +573,7 @@
             }
         }
 
-        function initSharedOnlineRoom() {
+        async function initSharedOnlineRoom() {
             onlineMatched = false; onlineRoomId = null; onlinePlayerId = null; onlinePlayers = [];
             try { if (onlineChannel) onlineChannel.close(); } catch (_) {}
             onlineChannel = null;
