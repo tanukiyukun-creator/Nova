@@ -423,6 +423,16 @@ const GAME_CATALOG = [
     path: '/games/underfail.html',
     preview: '/games/underfail.html',
   },
+  {
+    id: 'dasasa-survivor',
+    title: 'ダササバイバー',
+    subtitle: 'SURVIVAL ACTION',
+    genre: 'サバイバルアクション',
+    description: '四方八方から押し寄せるモンスターを倒し、EXPを集めてレベルアップしながら生き残るサバイバルアクションゲーム。',
+    status: 'available',
+    path: '/games/dasasa-survivor.html',
+    preview: '/games/dasasa-survivor.html',
+  },
   // 次回アップデートでここへ新しいゲームを追加
 ];
 
