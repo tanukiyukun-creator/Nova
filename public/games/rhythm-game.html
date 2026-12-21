@@ -423,9 +423,16 @@
         grid-template-columns: 1fr;
       }
     }
-  </style>
+  <style id="nova-game-controls-style">
+#nova-game-controls{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));z-index:99999;display:flex;gap:8px;pointer-events:auto;touch-action:auto}
+#nova-game-controls button{appearance:none;border:1px solid rgba(255,255,255,.24);background:rgba(8,12,24,.82);color:#fff;padding:9px 12px;border-radius:10px;font:700 13px/1 system-ui,sans-serif;box-shadow:0 4px 18px rgba(0,0,0,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);cursor:pointer;touch-action:manipulation;pointer-events:auto}
+#nova-game-controls button:active{transform:scale(.96);background:rgba(30,41,59,.94)}
+</style>
+</style>
 </head>
 <body>
+<div id="nova-game-controls" aria-label="ゲーム操作"><button id="nova-game-back" type="button">← 戻る</button><button id="nova-game-fullscreen" type="button">⛶ 全画面</button></div>
+
   <div class="app">
     <header>
       <div class="title-wrap">
@@ -1250,5 +1257,32 @@
       requestAnimationFrame(autoTick);
     })();
   </script>
+<script id="nova-game-controls-script">
+(function(){
+  const back=document.getElementById('nova-game-back');
+  const full=document.getElementById('nova-game-fullscreen');
+  if(back) back.addEventListener('click',function(){
+    try{if(window.history.length>1){window.history.back();return;}}catch(e){}
+    window.location.href='/';
+  });
+  async function toggleFullscreen(){
+    try{
+      if(document.fullscreenElement||document.webkitFullscreenElement){
+        if(document.exitFullscreen) await document.exitFullscreen();
+        else if(document.webkitExitFullscreen) document.webkitExitFullscreen();
+        return;
+      }
+      const target=document.documentElement;
+      if(target.requestFullscreen) await target.requestFullscreen({navigationUI:'hide'});
+      else if(target.webkitRequestFullscreen) target.webkitRequestFullscreen();
+      else if(target.webkitEnterFullscreen) target.webkitEnterFullscreen();
+    }catch(e){}
+  }
+  if(full) full.addEventListener('click',toggleFullscreen);
+  function sync(){if(full)full.textContent=(document.fullscreenElement||document.webkitFullscreenElement)?'⛶ 全画面解除':'⛶ 全画面';}
+  document.addEventListener('fullscreenchange',sync);
+  document.addEventListener('webkitfullscreenchange',sync);
+})();
+</script>
 </body>
 </html>
