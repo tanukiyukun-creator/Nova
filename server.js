@@ -40,11 +40,41 @@ function normalizeDb(db){
       if(!out.userAliases||typeof out.userAliases!=='object'||Array.isArray(out.userAliases))out.userAliases={};
     }else if(!Array.isArray(out[k])) out[k]=[];
   }
+  dedupeSchools(out);
   dedupeExactUsers(out);
   return out;
 }
 function normalizeIdentityText(value){
   return String(value??'').normalize('NFKC').replace(/\u3000/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
+}
+function dedupeSchools(db){
+  const schools=Array.isArray(db.schools)?db.schools:[];
+  const kept=[]; const byName=new Map(); const aliases=new Map();
+  for(const school of schools){
+    const key=normalizeIdentityText(school.name);
+    if(!key){kept.push(school);continue;}
+    const existing=byName.get(key);
+    if(!existing){byName.set(key,school);kept.push(school);continue;}
+    const preferred=existing.masterId?existing:(school.masterId?school:existing);
+    const removed=preferred===existing?school:existing;
+    byName.set(key,preferred);
+    if(preferred!==existing){
+      const idx=kept.indexOf(existing); if(idx>=0)kept[idx]=preferred;
+    }
+    aliases.set(String(removed.id),String(preferred.id));
+  }
+  if(!aliases.size){db.schools=kept;return false;}
+  const resolve=v=>{
+    let cur=String(v??''),guard=0;
+    while(aliases.has(cur)&&guard++<20)cur=aliases.get(cur);
+    return cur;
+  };
+  for(const u of db.users||[]){if(u.schoolId!=null)u.schoolId=resolve(u.schoolId);}
+  for(const collection of ['classTalks','talks','posts','events','tasks','schedules','scheduleChanges','elections']){
+    for(const item of db[collection]||[]){if(item.schoolId!=null)item.schoolId=resolve(item.schoolId);}
+  }
+  db.schools=kept;
+  return true;
 }
 function dedupeExactUsers(db){
   const users=Array.isArray(db.users)?db.users:[];
@@ -54,7 +84,7 @@ function dedupeExactUsers(db){
   let changed=false;
   for(const user of users){
     const key=[
-      normalizeIdentityText(user.schoolId||user.schoolName),
+      normalizeIdentityText(user.schoolName||user.schoolId),
       normalizeIdentityText(user.grade),
       normalizeIdentityText(user.className),
       normalizeIdentityText(user.attendanceNo),
