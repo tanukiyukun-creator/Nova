@@ -420,8 +420,8 @@ const GAME_CATALOG = [
     genre: '2Dバトル',
     description: 'サンズ・パピルス・フラウィから相手を選び、3体それぞれ異なる攻撃パターンを攻略するUNDERFAILバトルゲーム。',
     status: 'available',
-    path: '/games/underfail.html',
-    preview: '/games/underfail.html',
+    path: '/games/underfail.html?v=20261221-3',
+    preview: '/games/underfail.html?v=20261221-3',
   },
   {
     id: 'dasasa-survivor',
@@ -430,8 +430,8 @@ const GAME_CATALOG = [
     genre: 'サバイバルアクション',
     description: '四方八方から押し寄せるモンスターを倒し、EXPを集めてレベルアップしながら生き残るサバイバルアクションゲーム。',
     status: 'available',
-    path: '/games/dasasa-survivor.html',
-    preview: '/games/dasasa-survivor.html',
+    path: '/games/dasasa-survivor.html?v=20261221-3',
+    preview: '/games/dasasa-survivor.html?v=20261221-3',
   },
   {
     id: 'neon-danmaku-counter',
@@ -440,8 +440,8 @@ const GAME_CATALOG = [
     genre: '弾幕アクション',
     description: '迫るネオン弾幕をかわし、PARRYで敵弾を弾き返してカウンターゲージを溜め、超レーザーバーストで敵群を一掃する弾幕アクションゲーム。',
     status: 'available',
-    path: '/games/neon-danmaku-counter.html',
-    preview: '/games/neon-danmaku-counter.html',
+    path: '/games/neon-danmaku-counter.html?v=20261221-3',
+    preview: '/games/neon-danmaku-counter.html?v=20261221-3',
   },
   {
     id: 'rhythm-game',
@@ -450,8 +450,8 @@ const GAME_CATALOG = [
     genre: '音楽ゲーム',
     description: '4レーンのノーツをタイミングよく叩いてスコアを競う音楽ゲーム。',
     status: 'available',
-    path: '/games/rhythm-game.html?v=20261221-2',
-    preview: '/games/rhythm-game.html?v=20261221-2',
+    path: '/games/rhythm-game.html?v=20261221-3',
+    preview: '/games/rhythm-game.html?v=20261221-3',
   },
 ];
 
