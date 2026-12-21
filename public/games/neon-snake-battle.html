@@ -593,7 +593,29 @@
                     setTimeout(() => finish(''), 1200);
                 });
             }
-            if (!token && !gameTicket) { showErrorFallback(new Error('Novaにログインしてからオンライン対戦を開始してください。')); return; }
+            // Nova本体から起動した場合はgameTicketを優先。
+            // 直接URLを開いた場合でも、ログインCookieからゲーム用チケットを取得する。
+            if (!gameTicket && !token) {
+                try {
+                    const sessionResponse = await fetch('/api/games/session', {
+                        method: 'POST',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ gameId: 'neon-snake-battle' })
+                    });
+                    const session = await sessionResponse.json().catch(() => null);
+                    if (sessionResponse.ok && session?.ticket) {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('gameTicket', session.ticket);
+                        window.history.replaceState({}, '', url.toString());
+                        return initSharedOnlineRoom();
+                    }
+                } catch (_) {}
+            }
+            if (!token && !gameTicket) {
+                showErrorFallback(new Error('Novaにログインした状態で、Novaの「ゲーム」から起動してください。'));
+                return;
+            }
             try {
                 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
                 const authQuery = gameTicket
