@@ -1738,42 +1738,59 @@ function App() {
   // 管理者コントロールパネルは、端末ローカルの classmates ではなく、
   // 実サーバーのユーザー一覧を正として表示する。
   useEffect(() => {
-    if (!showAdminPanelModal || !isSuperAdmin || !getApiToken()) return undefined;
+    if (!showAdminPanelModal || !isSuperAdmin) return undefined;
     let cancelled = false;
+
+    const loginAndGetAdminUsers = async () => {
+      const login = await apiRequest('/api/login', {
+        method: 'POST',
+        body: JSON.stringify({
+          schoolName: currentUser.school,
+          grade: String(currentUser.grade || '').replace(/年$/, ''),
+          className: currentUser.className,
+          attendanceNo: String(currentUser.attendanceNumber || ''),
+          lastName: currentUser.lastName,
+          firstName: currentUser.firstName,
+          password: currentUser.password,
+        }),
+      });
+      if (!login?.token) throw new Error('ログイン応答に認証トークンがありません');
+      setApiToken(login.token);
+      if (login.user) {
+        setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
+      }
+      return apiRequest('/api/school/users');
+    };
+
     const loadAdminUsers = async () => {
       setAdminUsersLoading(true);
       try {
         let data;
+        const token = getApiToken();
+
         try {
-          // 一覧取得を最優先。/api/meに依存しない。
-          data = await apiRequest('/api/school/users');
+          // まず現在のトークンで取得する。
+          data = token ? await apiRequest('/api/school/users') : null;
         } catch (firstError) {
-          // 401/403等で古いトークンになっている場合は保存済み認証情報で再ログイン。
+          // 401/403や期限切れトークンなら、保存済みのログイン情報で必ず再ログインする。
           if (!currentUser?.password) {
-            throw new Error(`アカウント一覧取得失敗: ${firstError?.message || '認証情報がありません'}`);
+            throw new Error(`アカウント一覧取得失敗（再ログイン不可）: ${firstError?.message || '保存されたパスワードがありません'}`);
           }
           try {
-            const login = await apiRequest('/api/login', {
-              method: 'POST',
-              body: JSON.stringify({
-                schoolName: currentUser.school,
-                grade: String(currentUser.grade || '').replace(/年$/, ''),
-                className: currentUser.className,
-                attendanceNo: String(currentUser.attendanceNumber || ''),
-                lastName: currentUser.lastName,
-                firstName: currentUser.firstName,
-                password: currentUser.password,
-              }),
-            });
-            if (!login?.token) throw firstError;
-            setApiToken(login.token);
-            if (login.user) setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
-            data = await apiRequest('/api/school/users');
+            data = await loginAndGetAdminUsers();
           } catch (retryError) {
-            throw new Error(`アカウント一覧取得失敗: ${retryError?.message || firstError?.message || '不明なエラー'}`);
+            throw new Error(`アカウント一覧取得失敗: 初回=${firstError?.message || '認証失敗'} / 再ログイン=${retryError?.message || '不明なエラー'}`);
           }
         }
-        if (cancelled || !Array.isArray(data)) return;
+
+        // トークンがなかった場合も再ログインして取得する。
+        if (!data) {
+          data = await loginAndGetAdminUsers();
+        }
+
+        if (cancelled) return;
+        if (!Array.isArray(data)) throw new Error('アカウント一覧APIの応答形式が不正です');
+
         const mapped = data.map((u) => ({
           id: u.id,
           school: u.schoolName || u.school || '',
@@ -1800,11 +1817,13 @@ function App() {
         }
         setClassmates(uniqueMapped);
       } catch (error) {
-        showToast(error?.message || 'サーバーのアカウント一覧を取得できませんでした', 'error');
+        // 旧い汎用メッセージを出さず、実際に失敗した理由を表示する。
+        showToast(error?.message || 'アカウント一覧取得に失敗しました', 'error');
       } finally {
         if (!cancelled) setAdminUsersLoading(false);
       }
     };
+
     loadAdminUsers();
     return () => { cancelled = true; };
   }, [showAdminPanelModal, isSuperAdmin, currentUser.id]);
