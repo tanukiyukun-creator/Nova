@@ -64,13 +64,26 @@ const API_TOKEN_KEY = 'nova_api_token';
 const getApiToken = () => {
   try { return localStorage.getItem(API_TOKEN_KEY) || ''; } catch { return ''; }
 };
-window.addEventListener('message', (event) => {
+window.addEventListener('message', async (event) => {
   if (event.origin !== window.location.origin) return;
-  if (event.data?.type !== 'nova-request-api-token') return;
-  const token = getApiToken();
-  try {
-    event.source?.postMessage({ type: 'nova-api-token', token }, event.origin);
-  } catch {}
+  if (event.data?.type === 'nova-request-api-token') {
+    const token = getApiToken();
+    try {
+      event.source?.postMessage({ type: 'nova-api-token', token }, event.origin);
+    } catch {}
+    return;
+  }
+  if (event.data?.type === 'nova-request-game-ticket' && event.data?.gameId === 'neon-snake-battle') {
+    try {
+      const session = await apiRequest('/api/games/session', {
+        method: 'POST',
+        body: JSON.stringify({ gameId: 'neon-snake-battle' }),
+      });
+      event.source?.postMessage({ type: 'nova-game-ticket', ticket: session?.ticket || '' }, event.origin);
+    } catch {
+      try { event.source?.postMessage({ type: 'nova-game-ticket', ticket: '' }, event.origin); } catch {}
+    }
+  }
 });
 
 const setApiToken = (token) => {
