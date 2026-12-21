@@ -1006,6 +1006,18 @@
                 ctx.fill();
                 // ダサいグラサン＆ヒゲ風サバイバー
 
+}
+}
+
+  document.getElementById('btn-start')?.addEventListener('click',startGame);
+  document.getElementById('btn-retry')?.addEventListener('click',startGame);
+  function novaGameLoop(){
+    update();
+    draw();
+    requestAnimationFrame(novaGameLoop);
+  }
+  requestAnimationFrame(novaGameLoop);
+
 // Nova game controls
 (function(){
   const back=document.getElementById('nova-game-back');
