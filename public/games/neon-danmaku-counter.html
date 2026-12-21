@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>ネオン弾幕カウンター</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+            touch-action: none;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #070b19;
+            color: #f8fafc;
+            font-family: "Hiragino Maru Gothic ProN", "Rounded Mplus 1c", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+        }
+
+        #app {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at 50% 35%, #172554 0%, #090d1e 65%, #04060e 100%);
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        /* 上部ステータスバー */
+        #hud {
+            position: fixed;
+            top: max(12px, env(safe-area-inset-top));
+            left: max(12px, env(safe-area-inset-left));
+            right: max(12px, env(safe-area-inset-right));
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .hud-pill {
+            background: rgba(15, 23, 42, 0.82);
+            border: 2px solid rgba(125, 211, 252, 0.45);
+            border-radius: 9999px;
+            padding: 6px 13px;
+            font-size: 13px;
+            font-weight: 800;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        button.hud-pill {
+            pointer-events: auto;
+            cursor: pointer;
+            transition: transform 0.08s ease, background-color 0.12s ease;
+        }
+
+        button.hud-pill:active {
+            transform: scale(0.94);
+        }
+
+        /* カウンターゲージ */
+        #gauge-wrap {
+            position: fixed;
+            top: calc(max(12px, env(safe-area-inset-top)) + 46px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(440px, 84vw);
+            z-index: 20;
+            pointer-events: none;
+        }
+
+        .gauge-label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 11px;
+            font-weight: 900;
+            color: #7dd3fc;
+            margin-bottom: 4px;
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+        }
+
+        .gauge-track {
+            width: 100%;
+            height: 12px;
+            background: rgba(15, 23, 42, 0.88);
+            border: 2px solid rgba(56, 189, 248, 0.55);
+            border-radius: 9999px;
+            overflow: hidden;
+        }
+
+        #gauge-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #38bdf8 0%, #818cf8 55%, #fde047 100%);
+            transition: width 0.08s linear;
+        }
+
+        /* タッチ操作 */
+        #touch-ui {
+            position: fixed;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: max(16px, env(safe-area-inset-left));
+            right: max(16px, env(safe-area-inset-right));
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            z-index: 22;
+            pointer-events: none;
+        }
+
+        #stick-zone {
+            width: 126px;
+            height: 126px;
+            border-radius: 9999px;
+            background: rgba(56, 189, 248, 0.14);
+            border: 2px solid rgba(125, 211, 252, 0.5);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+        }
+
+        #stick-knob {
+            width: 50px;
+            height: 50px;
+            border-radius: 9999px;
+            background: rgba(56, 189, 248, 0.72);
+            border: 2px solid #ffffff;
+            transform: translate(0px, 0px);
+        }
+
+        .btn-cluster {
+            display: flex;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .act-btn {
+            width: 84px;
+            height: 84px;
+            border-radius: 9999px;
+            font-size: 13px;
+            font-weight: 900;
+            color: #ffffff;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.15;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+            transition: transform 0.08s ease;
+        }
+
+        .act-btn:active {
+            transform: scale(0.92);
+        }
+
+        #btn-parry {
+            background: linear-gradient(180deg, rgba(56, 189, 248, 0.55) 0%, rgba(37, 99, 235, 0.75) 100%);
+            border: 3px solid #bae6fd;
+        }
+
+        #btn-burst {
+            background: linear-gradient(180deg, rgba(250, 204, 21, 0.55) 0%, rgba(234, 88, 12, 0.78) 100%);
+            border: 3px solid #fef08a;
+        }
+
+        /* オーバーレイ画面 */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(3, 7, 18, 0.86);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 30;
+            text-align: center;
+        }
+
+        .panel {
+            background: rgba(15, 23, 42, 0.96);
+            border: 3px solid #38bdf8;
+            border-radius: 26px;
+            padding: 24px 26px;
+            max-width: 500px;
+            width: 100%;
+            box-shadow: 0 24px 54px rgba(0, 0, 0, 0.65);
+        }
+
+        .panel h1 {
+            margin: 6px 0 8px;
+            font-size: 27px;
+            color: #7dd3fc;
+        }
+
+        .panel p {
+            margin: 0 0 18px;
+            font-size: 13px;
+            color: #cbd5e1;
+            line-height: 1.65;
+        }
+
+        .start-btn {
+            background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%);
+            color: #ffffff;
+            border: none;
+            border-radius: 18px;
+            padding: 13px 28px;
+            font-size: 17px;
+            font-weight: 900;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #1e3a8a;
+        }
+
+        .start-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 1px 0 #1e3a8a;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="hud" class="hidden">
+            <div class="hud-group">
+                <div class="hud-pill">WAVE <span id="hud-wave" style="color:#fde047;">1</span></div>
+                <div class="hud-pill">HP <span id="hud-hp" style="color:#4ade80;">100</span></div>
+                <div class="hud-pill">SCORE <span id="hud-score" style="color:#7dd3fc;">0</span></div>
+                <div class="hud-pill">PARRY <span id="hud-parry" style="color:#f472b6;">0</span></div>
+            </div>
+            <div class="hud-group">
+                <button id="btn-mute" class="hud-pill" type="button">🔊 SE ON</button>
+                <button id="btn-home" class="hud-pill" type="button">⌂ タイトル</button>
+            </div>
+        </div>
+
+        <div id="gauge-wrap" class="hidden">
+            <div class="gauge-label">
+                <span>COUNTER OVERDRIVE</span>
+                <span id="gauge-pct">0%</span>
+            </div>
+            <div class="gauge-track">
+                <div id="gauge-fill"></div>
+            </div>
+        </div>
+
+        <div id="touch-ui" class="hidden">
+            <div id="stick-zone">
+                <div id="stick-knob"></div>
+            </div>
+            <div class="btn-cluster">
+                <button id="btn-parry" class="act-btn" type="button">🛡️<br>PARRY</button>
+                <button id="btn-burst" class="act-btn" type="button">💥<br>BURST</button>
+            </div>
+        </div>
+
+        <div id="start-screen" class="overlay">
+            <div class="panel">
+                <div style="font-size:40px;">🛡️⚡👾</div>
+                <h1>ネオン弾幕カウンター</h1>
+                <p>
+                    迫るネオン弾幕をかわし、<b>PARRY（Z / Shift / クリック / ボタン）</b>で敵弾を弾き返そう！<br>
+                    弾を弾くほどカウンターゲージが溜まり、<b>100%で超レーザーバースト（X / Enter / BURST）</b>を放って敵群を一掃できます。<br>
+                    操作：<b>WASD / 矢印キー</b> または <b>左下のスティック</b>で移動
+                </p>
+                <button id="btn-start" class="start-btn" type="button">ミッション開始！</button>
+            </div>
+        </div>
+
+        <div id="gameover-screen" class="overlay hidden">
+            <div class="panel">
+                <h1 style="color:#f87171;">SYSTEM DOWN</h1>
+                <p id="gameover-summary">到達WAVE 1 / SCORE 0 / PARRY 0</p>
+                <button id="btn-retry" class="start-btn" type="button">もう一度挑戦！</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ==========================================
+         * Web Audio API サウンドエンジン
+         * ==========================================
+         */
+        class ArcadeSound {
+            constructor() {
+                this.ctx = null;
+                this.muted = false;
+            }
+            init() {
+                try {
+                    if (!this.ctx) {
+                        const AC = window.AudioContext || window.webkitAudioContext;
+                        if (AC) this.ctx = new AC();
+                    }
+                    if (this.ctx && this.ctx.state === 'suspended') {
+                        this.ctx.resume().catch(() => {});
+                    }
+                } catch (_) {}
+            }
+            tone(f1, f2, dur, type = 'square', vol = 0.065) {
+                if (this.muted || !this.ctx) return;
+                const now = this.ctx.currentTime;
+                const o = this.ctx.createOscillator();
+                const g = this.ctx.createGain();
+                o.type = type;
+                o.frequency.setValueAtTime(f1, now);
+                if (f2 !== f1) {
+                    o.frequency.exponentialRampToValueAtTime(Math.max(45, f2), now + dur);
+                }
+                g.gain.setValueAtTime(vol, now);
+                g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+                o.connect(g);
+                g.connect(this.ctx.destination);
+                o.start(now);
+                o.stop(now + dur + 0.01);
+            }
+            parrySwing() { this.tone(520, 880, 0.08, 'triangle', 0.06); }
+            parrySuccess() { this.tone(740, 1480, 0.14, 'square', 0.085); }
+            burstBeam() { this.tone(620, 80, 0.34, 'sawtooth', 0.11); }
+            enemyDown() { this.tone(360, 780, 0.10, 'square', 0.065); }
+            playerHit() { this.tone(190, 58, 0.15, 'sawtooth', 0.10); }
+        }
+        const sfx = new ArcadeSound();
+
+        /**
+         * ==========================================
+         * キャンバス＆入力管理
+         * ==========================================
+         */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        let viewW = 1280;
+        let viewH = 720;
+
+        function resizeCanvas() {
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            viewW = window.innerWidth;
+            viewH = window.innerHeight;
+            canvas.width = Math.max(1, Math.floor(viewW * dpr));
+            canvas.height = Math.max(1, Math.floor(viewH * dpr));
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        const keys = { left: false, right: false, up: false, down: false };
+        window.addEventListener('keydown', (e) => {
+            if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+                e.preventDefault();
+            }
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = true;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = true;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = true;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+
+            if (!e.repeat && (e.code === 'KeyZ' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Space')) {
+                activateParry();
+            }
+            if (!e.repeat && (e.code === 'KeyX' || e.code === 'Enter')) {
+                activateBurst();
+            }
+        });
+
+        window.addEventListener('keyup', (e) => {
+            if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+            if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+            if (e.code === 'ArrowUp' || e.code === 'KeyW') keys.up = false;
+            if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 0 && game.phase === 'playing') {
+                activateParry();
+            }
+        });
+
+        // バーチャルスティック
+        const stickZone = document.getElementById('stick-zone');
+        const stickKnob = document.getElementById('stick-knob');
+        let stickActive = false;
+        let stickVec = { x: 0, y: 0 };
+
+        function updateStick(clientX, clientY) {
+            const rect = stickZone.getBoundingClientRect();
+            const cx = rect.left + rect.width / 2;
+            const cy = rect.top + rect.height / 2;
+            let dx = clientX - cx;
+            let dy = clientY - cy;
+            const maxR = 38;
+            const dist = Math.hypot(dx, dy);
+            if (dist > maxR) {
+                dx = (dx / dist) * maxR;
+                dy = (dy / dist) * maxR;
+            }
+            stickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            stickVec.x = dist > 6 ? dx / maxR : 0;
+            stickVec.y = dist > 6 ? dy / maxR : 0;
+        }
+
+        function resetStick() {
+            stickActive = false;
+            stickVec.x = 0;
+            stickVec.y = 0;
+            stickKnob.style.transform = 'translate(0px, 0px)';
+        }
+
+        stickZone.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            sfx.init();
+            stickActive = true;
+            updateStick(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+
+        stickZone.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            if (stickActive) updateStick(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: false });
+
+        stickZone.addEventListener('touchend', resetStick, { passive: false });
+        stickZone.addEventListener('touchcancel', resetStick, { passive: false });
+
+        /**
+         * ==========================================
+         * ゲームステート
+         * ==========================================
+         */
+        const game = {
+            phase: 'title', // 'title' | 'playing' | 'gameover'
+            wave: 1,
+            waveTimer: 0,
+            score: 0,
+            parryCount: 0,
+            gauge: 0,
+            maxGauge: 100,
+            spawnCooldown: 30,
+            shake: 0,
+            hitstop: 0,
+            player: {
+                x: 640,
+                y: 480,
+                r: 14,
+                hp: 100,
+                maxHp: 100,
+                speed: 4.8,
+                parryTimer: 0,
+                parryCooldown: 0,
+                invuln: 0
+            },
+            enemies: [],
+            enemyBullets: [],
+            reflectedBullets: [],
+            beams: [],
+            particles: [],
+            popups: []
+        };
+
+        function addPopup(x, y, text, color = '#fde047') {
+            game.popups.push({ x, y, text, color, life: 42 });
+        }
+
+        function spawnParticles(x, y, color, count = 10, speed = 4) {
+            for (let i = 0; i < count; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = (0.35 + Math.random() * 0.75) * speed;
+                game.particles.push({
+                    x,
+                    y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    r: 2.5 + Math.random() * 4,
+                    color,
+                    life: 22 + Math.floor(Math.random() * 14)
+                });
+            }
+        }
+
+        function updateHud() {
+            document.getElementById('hud-wave').textContent = game.wave;
+            document.getElementById('hud-hp').textContent = Math.max(0, Math.ceil(game.player.hp));
+            document.getElementById('hud-score').textContent = game.score;
+            document.getElementById('hud-parry').textContent = game.parryCount;
+
+            const pct = Math.min(100, Math.floor((game.gauge / game.maxGauge) * 100));
+            document.getElementById('gauge-pct').textContent = pct >= 100 ? 'READY!!' : `${pct}%`;
+            document.getElementById('gauge-fill').style.width = `${pct}%`;
+        }
+
+        function startMission() {
+            sfx.init();
+            game.phase = 'playing';
+            game.wave = 1;
+            game.waveTimer = 660;
+            game.score = 0;
+            game.parryCount = 0;
+            game.gauge = 0;
+            game.spawnCooldown = 25;
+            game.shake = 0;
+            game.hitstop = 0;
+            game.player = {
+                x: viewW * 0.5,
+                y: viewH * 0.65,
+                r: 14,
+                hp: 100,
+                maxHp: 100,
+                speed: 4.8,
+                parryTimer: 0,
+                parryCooldown: 0,
+                invuln: 0
+            };
+            game.enemies = [];
+            game.enemyBullets = [];
+            game.reflectedBullets = [];
+            game.beams = [];
+            game.particles = [];
+            game.popups = [];
+
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('gameover-screen').classList.add('hidden');
+            document.getElementById('hud').classList.remove('hidden');
+            document.getElementById('gauge-wrap').classList.remove('hidden');
+            document.getElementById('touch-ui').classList.remove('hidden');
+            updateHud();
+            addPopup(game.player.x, game.player.y - 30, 'WAVE 1 START!', '#7dd3fc');
+        }
+
+        function activateParry() {
+            if (game.phase !== 'playing') return;
+            const p = game.player;
+            if (p.parryCooldown > 0 || p.parryTimer > 0) return;
+            sfx.init();
+            sfx.parrySwing();
+            p.parryTimer = 14;
+            p.parryCooldown = 24;
+            p.invuln = Math.max(p.invuln, 14);
+        }
+
+        function activateBurst() {
+            if (game.phase !== 'playing') return;
+            if (game.gauge < game.maxGauge) {
+                addPopup(game.player.x, game.player.y - 24, 'ゲージ不足！弾をパリィしよう', '#94a3b8');
+                return;
+            }
+            sfx.init();
+            sfx.burstBeam();
+            game.gauge = 0;
+            game.shake = Math.max(game.shake, 14);
+            game.hitstop = 4;
+
+            const p = game.player;
+            const angles = [-Math.PI / 2, -Math.PI / 2 - 0.35, -Math.PI / 2 + 0.35, 0, Math.PI];
+            angles.forEach((ang) => {
+                game.beams.push({
+                    x: p.x,
+                    y: p.y,
+                    angle: ang,
+                    len: Math.max(viewW, viewH) * 1.4,
+                    life: 24,
+                    maxLife: 24
+                });
+            });
+
+            // 画面内の敵弾をすべて消去してスコア加算
+            for (const eb of game.enemyBullets) {
+                spawnParticles(eb.x, eb.y, '#fde047', 5, 3);
+                game.score += 25;
+            }
+            game.enemyBullets = [];
+
+            // 敵に大ダメージ
+            for (let i = game.enemies.length - 1; i >= 0; i--) {
+                const e = game.enemies[i];
+                e.hp -= 6;
+                e.hitFlash = 6;
+                if (e.hp <= 0) {
+                    destroyEnemy(i);
+                }
+            }
+
+            addPopup(p.x, p.y - 34, '💥 COUNTER OVERDRIVE!!', '#fde047');
+            updateHud();
+        }
+
+        function destroyEnemy(index) {
+            const e = game.enemies[index];
+            if (!e) return;
+            sfx.enemyDown();
+            game.score += e.isHeavy ? 300 : 120;
+            game.gauge = Math.min(game.maxGauge, game.gauge + (e.isHeavy ? 25 : 10));
+            spawnParticles(e.x, e.y, e.color, 14, 5);
+            addPopup(e.x, e.y - 12, e.isHeavy ? '+300' : '+120', '#7dd3fc');
+            game.enemies.splice(index, 1);
+            updateHud();
+        }
+
+        function spawnEnemy() {
+            const margin = 60;
+            const x = margin + Math.random() * Math.max(120, viewW - margin * 2);
+            const y = 64 + Math.random() * 90;
+            const isHeavy = game.wave >= 2 && Math.random() < 0.25;
+            game.enemies.push({
+                x,
+                y,
+                r: isHeavy ? 24 : 17,
+                hp: (isHeavy ? 5 : 2) + Math.floor((game.wave - 1) * 0.8),
+                dir: Math.random() < 0.5 ? -1 : 1,
+                speed: (isHeavy ? 1.3 : 2.1) + game.wave * 0.15,
+                fireTimer: 45 + Math.floor(Math.random() * 35),
+                hitFlash: 0,
+                isHeavy,
+                color: isHeavy ? '#f472b6' : '#ef4444'
+            });
+        }
+
+        function fireEnemyPattern(en) {
+            const p = game.player;
+            const baseAng = Math.atan2(p.y - en.y, p.x - en.x);
+            const count = en.isHeavy ? 5 : (game.wave >= 2 ? 3 : 1);
+            const spread = 0.24;
+            const bulletSpeed = 3.2 + Math.min(2.4, game.wave * 0.25);
+
+            for (let i = 0; i < count; i++) {
+                const offset = (i - (count - 1) / 2) * spread;
+                const ang = baseAng + offset;
+                game.enemyBullets.push({
+                    x: en.x,
+                    y: en.y + en.r * 0.5,
+                    r: 7,
+                    vx: Math.cos(ang) * bulletSpeed,
+                    vy: Math.sin(ang) * bulletSpeed,
+                    color: en.isHeavy ? '#f472b6' : '#fb7185'
+                });
+            }
+        }
+
+        function update() {
+            if (game.phase !== 'playing') return;
+
+            if (game.hitstop > 0) {
+                game.hitstop--;
+                return;
+            }
+
+            if (game.shake > 0) game.shake *= 0.85;
+
+            game.popups.forEach((pop) => {
+                pop.y -= 1.1;
+                pop.life--;
+            });
+            game.popups = game.popups.filter((pop) => pop.life > 0);
+
+            game.particles.forEach((pt) => {
+                pt.x += pt.vx;
+                pt.y += pt.vy;
+                pt.r *= 0.94;
+                pt.life--;
+            });
+            game.particles = game.particles.filter((pt) => pt.life > 0 && pt.r > 0.4);
+
+            // ウェーブ進行
+            game.waveTimer--;
+            if (game.waveTimer <= 0) {
+                game.wave++;
+                game.waveTimer = 660;
+                game.score += 500;
+                game.player.hp = Math.min(game.player.maxHp, game.player.hp + 15);
+                addPopup(viewW * 0.5, viewH * 0.35, `WAVE ${game.wave}!! (+15 HP)`, '#fde047');
+                updateHud();
+            }
+
+            // プレイヤー移動
+            const p = game.player;
+            if (p.parryTimer > 0) p.parryTimer--;
+            if (p.parryCooldown > 0) p.parryCooldown--;
+            if (p.invuln > 0) p.invuln--;
+
+            let mx = stickVec.x;
+            let my = stickVec.y;
+            if (keys.left) mx -= 1;
+            if (keys.right) mx += 1;
+            if (keys.up) my -= 1;
+            if (keys.down) my += 1;
+            const len = Math.hypot(mx, my);
+            if (len > 1) {
+                mx /= len;
+                my /= len;
+            }
+            p.x += mx * p.speed;
+            p.y += my * p.speed;
+            p.x = Math.max(24, Math.min(viewW - 24, p.x));
+            p.y = Math.max(96, Math.min(viewH - 24, p.y));
+
+            // 敵スポーン＆移動＆攻撃
+            game.spawnCooldown--;
+            const maxEnemies = Math.min(8, 3 + game.wave);
+            if (game.spawnCooldown <= 0 && game.enemies.length < maxEnemies) {
+                spawnEnemy();
+                game.spawnCooldown = Math.max(38, 92 - game.wave * 8);
+            }
+
+            for (const en of game.enemies) {
+                if (en.hitFlash > 0) en.hitFlash--;
+                en.x += en.dir * en.speed;
+                if (en.x < 56) {
+                    en.x = 56;
+                    en.dir = 1;
+                } else if (en.x > viewW - 56) {
+                    en.x = viewW - 56;
+                    en.dir = -1;
+                }
+                en.fireTimer--;
+                if (en.fireTimer <= 0) {
+                    fireEnemyPattern(en);
+                    en.fireTimer = Math.max(42, 95 - game.wave * 7);
+                }
+            }
+
+            // 敵弾の更新（パリィ判定＆被弾判定）
+            const parryRadius = 42;
+            for (let i = game.enemyBullets.length - 1; i >= 0; i--) {
+                const eb = game.enemyBullets[i];
+                eb.x += eb.vx;
+                eb.y += eb.vy;
+
+                if (eb.x < -30 || eb.x > viewW + 30 || eb.y < -30 || eb.y > viewH + 30) {
+                    game.enemyBullets.splice(i, 1);
+                    continue;
+                }
+
+                const dist = Math.hypot(eb.x - p.x, eb.y - p.y);
+                if (p.parryTimer > 0 && dist < parryRadius + eb.r) {
+                    // パリィ成功！反射弾に変換＆カウンターゲージ増加
+                    sfx.parrySuccess();
+                    game.parryCount++;
+                    game.score += 150;
+                    game.gauge = Math.min(game.maxGauge, game.gauge + 22);
+                    game.shake = Math.max(game.shake, 5);
+                    spawnParticles(eb.x, eb.y, '#38bdf8', 10, 4.5);
+                    addPopup(eb.x, eb.y - 14, 'PARRY!', '#38bdf8');
+
+                    // 一番近い敵へ向けて反射
+                    let target = game.enemies[0];
+                    let bestD = Infinity;
+                    for (const cand of game.enemies) {
+                        const d = Math.hypot(cand.x - eb.x, cand.y - eb.y);
+                        if (d < bestD) {
+                            bestD = d;
+                            target = cand;
+                        }
+                    }
+                    const refAng = target
+                        ? Math.atan2(target.y - eb.y, target.x - eb.x)
+                        : Math.atan2(eb.y - p.y, eb.x - p.x);
+
+                    game.reflectedBullets.push({
+                        x: eb.x,
+                        y: eb.y,
+                        r: 9,
+                        vx: Math.cos(refAng) * 9.5,
+                        vy: Math.sin(refAng) * 9.5,
+                        color: '#38bdf8'
+                    });
+                    game.enemyBullets.splice(i, 1);
+                    updateHud();
+                    continue;
+                }
+
+                if (dist < p.r + eb.r - 2 && p.invuln <= 0) {
+                    p.hp -= 16;
+                    p.invuln = 42;
+                    game.shake = Math.max(game.shake, 10);
+                    sfx.playerHit();
+                    spawnParticles(p.x, p.y, '#f87171', 12, 4.5);
+                    addPopup(p.x, p.y - 18, '-16 HP', '#f87171');
+                    game.enemyBullets.splice(i, 1);
+                    updateHud();
+
+                    if (p.hp <= 0) {
+                        game.phase = 'gameover';
+                        document.getElementById('hud').classList.add('hidden');
+                        document.getElementById('gauge-wrap').classList.add('hidden');
+                        document.getElementById('touch-ui').classList.add('hidden');
+                        document.getElementById('gameover-summary').textContent =
+                            `到達WAVE ${game.wave} / SCORE ${game.score} / PARRY ${game.parryCount}`;
+                        document.getElementById('gameover-screen').classList.remove('hidden');
+                        return;
+                    }
+                }
+            }
+
+            // 反射弾の更新
+            for (let i = game.reflectedBullets.length - 1; i >= 0; i--) {
+                const rb = game.reflectedBullets[i];
+                rb.x += rb.vx;
+                rb.y += rb.vy;
+
+                if (rb.x < -40 || rb.x > viewW + 40 || rb.y < -40 || rb.y > viewH + 40) {
+                    game.reflectedBullets.splice(i, 1);
+                    continue;
+                }
+
+                let hitAny = false;
+                for (let ei = game.enemies.length - 1; ei >= 0; ei--) {
+                    const en = game.enemies[ei];
+                    if (Math.hypot(rb.x - en.x, rb.y - en.y) < rb.r + en.r) {
+                        en.hp -= 2;
+                        en.hitFlash = 5;
+                        hitAny = true;
+                        spawnParticles(rb.x, rb.y, '#38bdf8', 8, 4);
+                        if (en.hp <= 0) {
+                            destroyEnemy(ei);
+                        }
+                        break;
+                    }
+                }
+                if (hitAny) {
+                    game.reflectedBullets.splice(i, 1);
+                }
+            }
+
+            // オーバー drive ビーム更新
+            for (let i = game.beams.length - 1; i >= 0; i--) {
+                const bm = game.beams[i];
+                bm.life--;
+                const dx = Math.cos(bm.angle);
+                const dy = Math.sin(bm.angle);
+                const steps = 14;
+                for (let s = 1; s <= steps; s++) {
+                    const d = (bm.len / steps) * s;
+                    const px = bm.x + dx * d;
+                    const py = bm.y + dy * d;
+                    for (let ei = game.enemies.length - 1; ei >= 0; ei--) {
+                        const en = game.enemies[ei];
+                        if (Math.hypot(en.x - px, en.y - py) < en.r + 24) {
+                            en.hp -= 1;
+                            en.hitFlash = 4;
+                            if (en.hp <= 0) {
+                                destroyEnemy(ei);
+                            }
+                        }
+                    }
+                }
+                if (bm.life <= 0) {
+                    game.beams.splice(i, 1);
+                }
+            }
+        }
+
+        function draw() {
+            ctx.save();
+            const sx = (Math.random() - 0.5) * game.shake;
+            const sy = (Math.random() - 0.5) * game.shake;
+            ctx.translate(sx, sy);
+
+            ctx.fillStyle = '#070b19';
+            ctx.fillRect(-20, -20, viewW + 40, viewH + 40);
+
+            // 背景グリッド
+            ctx.strokeStyle = 'rgba(56, 189, 248, 0.10)';
+            ctx.lineWidth = 1;
+            const step = 48;
+            for (let x = 0; x < viewW; x += step) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, viewH); ctx.stroke();
+            }
+            for (let y = 0; y < viewH; y += step) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(viewW, y); ctx.stroke();
+            }
+
+            // オーバー drive ビーム描画
+            for (const bm of game.beams) {
+                const alpha = Math.max(0, bm.life / bm.maxLife);
+                ctx.save();
+                ctx.translate(bm.x, bm.y);
+                ctx.rotate(bm.angle);
+                ctx.globalAlpha = alpha * 0.45;
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(0, -22, bm.len, 44);
+                ctx.globalAlpha = alpha;
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(0, -8, bm.len, 16);
+                ctx.restore();
+            }
+
+            // 敵描画
+            for (const en of game.enemies) {
+                ctx.save();
+                ctx.translate(en.x, en.y);
+                ctx.fillStyle = en.hitFlash > 0 ? '#ffffff' : en.color;
+                ctx.beginPath();
+                ctx.arc(0, 0, en.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#0f172a';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+
+                // 敵の目
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(-6, -4, 4, 5);
+                ctx.fillRect(2, -4, 4, 5);
+                ctx.restore();
+            }
+
+            // 敵弾
+            for (const eb of game.enemyBullets) {
+                ctx.fillStyle = eb.color;
+                ctx.beginPath();
+                ctx.arc(eb.x, eb.y, eb.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 反射弾
+            for (const rb of game.reflectedBullets) {
+                ctx.fillStyle = rb.color;
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(rb.x, rb.y, rb.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+            }
+
+            // プレイヤー＆パリィシールド
+            if (game.phase !== 'title') {
+                const p = game.player;
+                if (p.parryTimer > 0) {
+                    ctx.save();
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.fillStyle = 'rgba(56, 189, 248, 0.16)';
+                    ctx.lineWidth = 4;
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, 42, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                ctx.save();
+                if (p.invuln > 0 && p.invuln % 2 === 0) ctx.globalAlpha = 0.45;
+                ctx.fillStyle = game.gauge >= game.maxGauge ? '#fde047' : '#38bdf8';
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // パーティクル
+            for (const pt of game.particles) {
+                ctx.fillStyle = pt.color;
+                ctx.beginPath();
+                ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // ポップアップ
+            for (const pop of game.popups) {
+                ctx.save();
+                ctx.globalAlpha = Math.min(1, pop.life / 18);
+                ctx.font = '900 16px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = '#000000';
+                ctx.fillText(pop.text, pop.x + 1.5, pop.y + 1.5);
+                ctx.fillStyle = pop.color;
+                ctx.fillText(pop.text, pop.x, pop.y);
