@@ -418,8 +418,15 @@ function ensureSuperAdminOwner(u,db){
   const first=normalizeAdminIdentity(u.firstName);
   const display=normalizeAdminIdentity(u.displayName);
   const isOwner=(school.includes('山村学園')&&((last==='谷利'&&first==='優樹')||display==='谷利 優樹'));
-  if(isOwner&&u.role!=='SUPER_ADMIN'){u.role='SUPER_ADMIN';console.log('SUPER_ADMIN_OWNER_PROMOTED_ON_AUTH',u.id)}
-  ensureAdminTalkMembership(u,db);save(db);return isOwner;
+  if(isOwner){
+    // 同じ所有者情報で過去に複製されたアカウントがあっても、
+    // 現在ログインしている所有者を必ずSUPER_ADMINとして復旧する。
+    if(u.role!=='SUPER_ADMIN'){u.role='SUPER_ADMIN';console.log('SUPER_ADMIN_OWNER_PROMOTED_ON_AUTH',u.id)}
+    if(!Array.isArray(u.adminRoles))u.adminRoles=[];
+    if(!u.adminRoles.includes('SUPER_ADMIN')&&u.role!=='SUPER_ADMIN')u.adminRoles.push('SUPER_ADMIN');
+    ensureAdminTalkMembership(u,db);save(db);
+  }
+  return isOwner;
 }
 app.post('/api/login',(req,res)=>{
   try{
@@ -432,7 +439,7 @@ app.post('/api/login',(req,res)=>{
     const attendanceNo=String(req.body.attendanceNo||'').trim();
     const inputDisplayName=normalizeLoginText([lastName,firstName].filter(Boolean).join(' '));
     if(!schoolName||!String(req.body.password||''))return res.status(400).json({error:'学校名・ログイン情報・パスワードを入力してください'});
-    const u=db.users.find(x=>{
+    const candidates=db.users.filter(x=>{
       if(normalizeLoginText(x.schoolName)!==schoolName)return false;
       const xLast=normalizeLoginText(x.lastName);
       const xFirst=normalizeLoginText(x.firstName);
@@ -441,6 +448,18 @@ app.post('/api/login',(req,res)=>{
       const numberMatch=grade&&className&&attendanceNo&&String(x.grade)===grade&&normalizeLoginText(x.className)===className&&String(x.attendanceNo)===attendanceNo;
       return Boolean(nameMatch||numberMatch);
     });
+    // 氏名＋学校が一致する候補を最優先。重複した出席番号があっても
+    // 別人アカウントへログインしてしまわないようにする。
+    const ownerCandidate=candidates.find(x=>{
+      const school=normalizeAdminIdentity(x.schoolName);
+      const last=normalizeAdminIdentity(x.lastName);
+      const first=normalizeAdminIdentity(x.firstName);
+      return school.includes('山村学園')&&last==='谷利'&&first==='優樹';
+    });
+    const u=ownerCandidate||candidates.find(x=>{
+      const xLast=normalizeLoginText(x.lastName),xFirst=normalizeLoginText(x.firstName);
+      return lastName&&firstName&&xLast===lastName&&xFirst===firstName;
+    })||candidates[0];
     if(!u)return res.status(401).json({error:'学校名・氏名・パスワードを確認してください'});
     ensureUserSchoolIdentity(db,u);
     ensureSuperAdminOwner(u,db);
