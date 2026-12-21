@@ -1049,9 +1049,9 @@ function App() {
           if (Array.isArray(data.friendRequests)) setFriendRequests(data.friendRequests);
           if (Array.isArray(data.events)) setEvents(data.events);
           if (Array.isArray(data.posts)) setPosts(data.posts);
-          if (Array.isArray(data.classmates) && data.classmates.length > 0) {
-            setClassmates(data.classmates);
-          }
+          // アカウント一覧はNovaサーバーを正本とする。
+          // 旧Firebaseのclassmatesを反映すると、過去の重複/ローカルアカウントが
+          // 管理者パネルやフレンド検索の表示を上書きしてしまうため同期しない。
           if (data.electionVotesByCandidate) {
             setElectionVotesByCandidate(data.electionVotesByCandidate);
           }
@@ -1083,7 +1083,6 @@ function App() {
           friendRequests,
           events,
           posts,
-          classmates,
           electionVotesByCandidate,
           candidateIds,
           updatedAt: Date.now(),
@@ -1100,7 +1099,6 @@ function App() {
     friendRequests,
     events,
     posts,
-    classmates,
     electionVotesByCandidate,
     candidateIds,
   ]);
@@ -1759,7 +1757,19 @@ function App() {
           status: u.banned ? 'banned' : 'active',
           banReason: u.banReason || '',
         }));
-        setClassmates(mapped);
+        const uniqueMapped = [];
+        const seenUserIds = new Set();
+        const seenIdentities = new Set();
+        for (const member of mapped) {
+          const identityKey = [member.school, member.grade, member.className, member.number, member.name]
+            .map((v) => String(v || '').normalize('NFKC').replace(/\\u3000/g, ' ').replace(/\\s+/g, ' ').trim().toLowerCase())
+            .join('|');
+          if (seenUserIds.has(String(member.id)) || seenIdentities.has(identityKey)) continue;
+          seenUserIds.add(String(member.id));
+          seenIdentities.add(identityKey);
+          uniqueMapped.push(member);
+        }
+        setClassmates(uniqueMapped);
       } catch (error) {
         showToast('サーバーのアカウント一覧を取得できませんでした', 'error');
       } finally {
