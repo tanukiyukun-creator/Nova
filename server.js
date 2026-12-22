@@ -275,7 +275,7 @@ function setSessionCookie(res,u){
   const value=encodeURIComponent(token(u));
   res.setHeader('Set-Cookie',`nova_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
 }
-function auth(req,res,next){
+async function auth(req,res,next){
   const t=getAuthTokenFromRequest(req);
   try{
     const [b,s]=t.split('.');
@@ -284,7 +284,7 @@ function auth(req,res,next){
     if(s.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(s),Buffer.from(expected)))throw 0;
     const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
     if(!p.id||!p.exp||p.exp<Date.now())throw 0;
-    const db=load();
+    const db=await refreshPersistentDb();
     const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
     req.user=db.users.find(x=>String(x.id)===resolvedId);
     if(!req.user||req.user.banned)throw 0;
@@ -474,9 +474,9 @@ function ensureSuperAdminOwner(u,db){
   }
   return isOwner;
 }
-app.post('/api/login',(req,res)=>{
+app.post('/api/login',async(req,res)=>{
   try{
-    const db=load();
+    const db=await refreshPersistentDb();
     const schoolName=normalizeLoginText(req.body.schoolName);
     const lastName=normalizeLoginText(req.body.lastName);
     const firstName=normalizeLoginText(req.body.firstName);
@@ -543,8 +543,8 @@ app.patch('/api/me',auth,(req,res)=>{
   }catch(e){console.error('ME_UPDATE_ERROR',e);res.status(500).json({error:'設定の保存に失敗しました'})}
 });
 
-app.get('/api/users/search',auth,(req,res)=>{
-  const db=load(),meId=String(req.user.id);
+app.get('/api/users/search',auth,async(req,res)=>{
+  const db=await refreshPersistentDb(),meId=String(req.user.id);
   if(dedupeExactUsers(db))save(db);
   const normalize=v=>String(v??'')
     .normalize('NFKC')
@@ -571,13 +571,13 @@ app.get('/api/users/search',auth,(req,res)=>{
   res.json(list);
 });
 app.post('/api/friends/:id',auth,(req,res)=>{const db=load();db.friends=Array.isArray(db.friends)?db.friends:[];db.friendRequests=Array.isArray(db.friendRequests)?db.friendRequests:[];db.notifications=Array.isArray(db.notifications)?db.notifications:[];const target=String(req.params.id);const meId=String(req.user.id);if(target===meId)return res.status(400).json({error:'自分には申請できません'});const targetUser=db.users.find(u=>String(u.id)===target);if(!targetUser)return res.status(404).json({error:'ユーザーが見つかりません'});if(db.friends.some(f=>(String(f.a)===meId&&String(f.b)===target)||(String(f.a)===target&&String(f.b)===meId)))return res.status(409).json({error:'すでに友達です'});const reverse=db.friendRequests.find(x=>String(x.from)===target&&String(x.to)===meId);if(reverse){db.friends.push({a:meId,b:target,createdAt:Date.now()});db.friendRequests=db.friendRequests.filter(x=>x.id!==reverse.id);const accepter=db.users.find(u=>String(u.id)===meId)||req.user;notify(db,targetUser.id,'friend_accepted','フレンド申請を承認',accepter.displayName+'がフレンド申請を承認しました',{fromId:accepter.id,chatType:'friend_accepted'});save(db);const targetWs=wsUsers?.get(String(targetUser.id));if(targetWs?.readyState===1)targetWs.send(JSON.stringify({type:'friend_accepted',user:{id:accepter.id,displayName:accepter.displayName,icon:accepter.icon||''}}));return res.json({ok:true,accepted:true})}if(db.friendRequests.some(x=>String(x.from)===meId&&String(x.to)===target))return res.status(409).json({error:'フレンド申請済みです'});const request={id:id(),from:meId,to:target,createdAt:Date.now()};db.friendRequests.push(request);const sender=db.users.find(u=>String(u.id)===meId)||req.user;notify(db,target,'friend_request','フレンド申請',sender.displayName+'からフレンド申請が届きました',{requestId:request.id,fromId:sender.id,chatType:'friend_request'});save(db);const targetWs=wsUsers?.get(target);if(targetWs?.readyState===1)targetWs.send(JSON.stringify({type:'friend_request',request:{...request,fromName:sender.displayName,fromIcon:sender.icon||''}}));return res.json({ok:true,pending:true})});
-app.get('/api/friends',auth,(req,res)=>{
-  const db=load(),meId=String(req.user.id);
+app.get('/api/friends',auth,async(req,res)=>{
+  const db=await refreshPersistentDb(),meId=String(req.user.id);
   const ids=(db.friends||[]).filter(f=>String(f.a)===meId||String(f.b)===meId).map(f=>String(f.a)===meId?String(f.b):String(f.a));
   res.json(db.users.filter(u=>ids.includes(String(u.id))).map(pub));
 });
-app.get('/api/friend-requests',auth,(req,res)=>{
-  const db=load(),meId=String(req.user.id);
+app.get('/api/friend-requests',auth,async(req,res)=>{
+  const db=await refreshPersistentDb(),meId=String(req.user.id);
   const incoming=(db.friendRequests||[]).filter(x=>String(x.to)===meId).map(x=>({...x,user:pub(db.users.find(u=>String(u.id)===String(x.from)))}));
   const outgoing=(db.friendRequests||[]).filter(x=>String(x.from)===meId).map(x=>({...x,user:pub(db.users.find(u=>String(u.id)===String(x.to)))}));
   res.json({incoming,outgoing});
@@ -610,8 +610,8 @@ app.post('/api/friend-requests/:id/reject',auth,(req,res)=>{
   save(db);
   res.json({ok:true});
 });
-app.get('/api/chats/inbox',auth,(req,res)=>{try{
-  const db=load(),meId=String(req.user.id);
+app.get('/api/chats/inbox',auth,async(req,res)=>{try{
+  const db=await refreshPersistentDb(),meId=String(req.user.id);
   const rows=[...(db.messages||[]),...migrateDirectMessages()];
   const unique=new Map();
   for(const m of rows){
@@ -624,8 +624,8 @@ app.get('/api/chats/inbox',auth,(req,res)=>{try{
     .map(m=>messagePublic(db,m));
   res.json({messages:list});
 }catch(e){res.status(500).json({error:'受信メッセージを取得できません'});}});
-app.get('/api/chats/:otherId',auth,(req,res)=>{try{
-  const db=load(),meId=String(req.user.id),otherId=String(req.params.otherId);
+app.get('/api/chats/:otherId',auth,async(req,res)=>{try{
+  const db=await refreshPersistentDb(),meId=String(req.user.id),otherId=String(req.params.otherId);
   if(!db.users.some(u=>String(u.id)===otherId))return res.status(404).json({error:'相手が見つかりません'});
   // 個人トークは専用ストアを正本にする。画面遷移やDB保存キューの影響を受けない。
   const rows=migrateDirectMessages();
@@ -1009,7 +1009,6 @@ app.get('/api/school/users',auth,async(req,res)=>{
     ensureSuperAdminOwner(req.user,db);
     if(!(hasRole(req.user,'SCHOOL_ADMIN')||hasRole(req.user,'SUPER_ADMIN')))
       return res.status(403).json({error:'管理者権限がありません。もう一度ログインしてください'});
-    if(dedupeExactUsers(db))save(db);
     const seen=new Set();
     // SUPER_ADMINは全国/全学校の管理者なので、学校名で絞り込まず
     // サーバーに登録されている全アカウントを一覧化する。
