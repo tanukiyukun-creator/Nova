@@ -202,6 +202,19 @@ async function initPersistentStore(){
     console.warn('NOVA_PERSISTENCE_FALLBACK=FILE_ONLY');
   }
 }
+async function refreshPersistentDb(){
+  if(!persistentPool) return load();
+  try{
+    const result=await persistentPool.query('SELECT data FROM nova_store WHERE id=1');
+    if(result.rows.length){
+      persistentDb=normalizeDb(result.rows[0].data);
+      atomicWrite(DB,JSON.stringify(persistentDb,null,2));
+    }
+  }catch(e){
+    console.error('NOVA_PERSISTENCE_REFRESH_ERROR',e?.message||e);
+  }
+  return persistentDb||load();
+}
 function load(){
   if(persistentDb)return persistentDb;
   return loadFileDb();
@@ -234,7 +247,19 @@ function migrateDirectMessages(){
 }
 
 let dbWriteQueue=Promise.resolve();
-async function withDbWrite(mutator){const run=dbWriteQueue.then(async()=>{const db=load();const result=await mutator(db);save(db);return result});dbWriteQueue=run.catch(()=>{});return run}
+async function withDbWrite(mutator){
+  const run=dbWriteQueue.then(async()=>{
+    const db=load();
+    const result=await mutator(db);
+    save(db);
+    // 登録・権限変更など、レスポンス後すぐ別インスタンスから読まれる
+    // 可能性がある書き込みは、永続DBへのキュー投入まで待つ。
+    await persistentWriteQueue;
+    return result;
+  });
+  dbWriteQueue=run.catch(()=>{});
+  return run;
+}
 function id(){return crypto.randomBytes(12).toString('hex')}
 function hash(p,s=crypto.randomBytes(16).toString('hex')){return `${s}:${crypto.scryptSync(p,s,64).toString('hex')}`}
 function verify(p,h){const [s,x]=h.split(':'); return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))}
@@ -974,9 +999,11 @@ function triggerReelectionForRole(db,role,user){
   if(candidates.length){const e=startElection(db,user,type,candidates.map(u=>u.id));e.autoReelection=true;}
 }
 function startElection(db,user,type,candidateIds){const s=electionScope(type,user);if(db.elections.some(e=>e.status==='OPEN'&&e.type===type&&e.schoolId===s.schoolId&&(e.grade==null||e.grade===s.grade)&&(e.className==null||e.className===s.className)))throw new Error('この範囲では既に選挙が行われています');const candidates=[...new Set((candidateIds||[]).map(String))].map(uid=>db.users.find(u=>u.id===uid)).filter(Boolean);const valid=candidates.filter(u=>type==='CLASS_ADMIN'?sameGroup(u,user):type==='GRADE_ADMIN'?u.schoolId===user.schoolId&&u.grade===user.grade:u.schoolId===user.schoolId);if(!valid.length)throw new Error('候補者がいません');const e={id:id(),type,...s,candidates:valid.map(u=>({id:id(),userId:u.id,votes:0})),voted:[],eligibleVoterIds:electionVoters(db,{type,...s}).map(u=>u.id),createdAt:Date.now(),endsAt:Date.now()+604800000,status:'OPEN',reelectionRequests:[]};db.elections.push(e);return e}
-app.get('/api/school/users',auth,(req,res)=>{
+app.get('/api/school/users',auth,async(req,res)=>{
   try{
-    const db=load();
+    // 複数インスタンス/別タブから登録された直後でも、
+    // 管理者一覧はPostgresの最新データを正本として取得する。
+    const db=await refreshPersistentDb();
     // 所有者（山村学園・谷利 優樹）は常にSUPER_ADMINへ復旧する。
     // 古いトークンでログインしたままでも管理者APIを利用できるようにする。
     ensureSuperAdminOwner(req.user,db);
