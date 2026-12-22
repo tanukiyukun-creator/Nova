@@ -846,6 +846,35 @@ function App() {
     });
   }, [currentUser.school, currentUser.grade, currentUser.className]);
 
+  // サーバーをTalkの正本にする。クラス/管理者/グループも起動時に同期する。
+  useEffect(() => {
+    if (!getApiToken()) return undefined;
+    let cancelled = false;
+    const hydrateServerRooms = async () => {
+      try {
+        const [classData, classAdminData, gradeAdminData, groupsData] = await Promise.all([
+          apiRequest('/api/talks/class'),
+          apiRequest('/api/talks/classadmin').catch(() => null),
+          apiRequest('/api/talks/gradeadmin').catch(() => null),
+          apiRequest('/api/groups').catch(() => []),
+        ]);
+        if (cancelled) return;
+        const next = [];
+        const addTalk = (data, category, label) => {
+          if (!data?.talk?.id) return;
+          next.push({ id:data.talk.id, category, serverRoom:category, school:currentUser.school, grade:currentUser.grade, className:currentUser.className, name:data.talk.name||label, subtitle:label, unread:0, memberIds:data.talk.memberIds||[], messages:(data.messages||[]).map(m=>({...m,senderId:m.from,sender:m.fromName||'メンバー',time:new Date(m.createdAt||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),isMe:String(m.from)===String(currentUser.id)})) });
+        };
+        addTalk(classData,'class','クラス');
+        addTalk(classAdminData,'classadmin','CLASS ADMIN');
+        addTalk(gradeAdminData,'gradeadmin','GRADE ADMIN');
+        (Array.isArray(groupsData)?groupsData:[]).forEach(g=>next.push({id:'room-group-'+g.id,serverGroupId:g.id,category:'group',school:currentUser.school,name:g.name,subtitle:'グループ',unread:0,memberIds:g.memberIds||[],messages:[]}));
+        setRooms(prev=>{ const friends=prev.filter(r=>r.category==='friend'); const merged=[...next,...friends]; const seen=new Set(); return merged.filter(r=>{if(seen.has(r.id))return false;seen.add(r.id);return true;}); });
+      } catch {}
+    };
+    hydrateServerRooms();
+    const timer=setInterval(hydrateServerRooms,5000);
+    return ()=>{cancelled=true;clearInterval(timer);};
+  }, [currentUser.id,currentUser.school,currentUser.grade,currentUser.className]);
   // 1対1トーク履歴はサーバーから取得する。
   useEffect(() => {
     const room = rooms.find((r) => r.id === activeRoomId);
@@ -1598,7 +1627,17 @@ function App() {
       } catch (error) { showToast(error?.message || 'メッセージを送信できませんでした', 'error'); }
       return;
     }
-    showToast('このトークは現在サーバー接続を準備中です', 'error');
+    try {
+      let sent;
+      if (room.category === 'group' && room.serverGroupId) {
+        sent = await apiRequest('/api/groups/' + encodeURIComponent(room.serverGroupId) + '/messages', { method:'POST', body:JSON.stringify({text}) });
+      } else if (room.category === 'class' || room.category === 'classadmin' || room.category === 'gradeadmin') {
+        sent = await apiRequest('/api/talks/' + encodeURIComponent(room.category) + '/messages', { method:'POST', body:JSON.stringify({text}) });
+      } else throw new Error('このトークの送信先が見つかりません');
+      const localMsg={...sent,senderId:sent.from,sender:sent.fromName||'メンバー',time:new Date(sent.createdAt||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),isMe:String(sent.from)===String(currentUser.id)};
+      setRooms(prev=>prev.map(r=>r.id===activeRoomId?{...r,messages:[...(r.messages||[]).filter(m=>m.id!==localMsg.id),localMsg],unread:0}:r));
+      setMessageInput('');
+    } catch(error) { showToast(error?.message || 'メッセージを送信できませんでした','error'); }
   };
 
   // 送信取り消し
