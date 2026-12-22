@@ -1880,11 +1880,12 @@ function App() {
           // まず現在のトークンで取得する。
           data = token ? await apiRequest('/api/school/users') : null;
         } catch (firstError) {
-          // 401/403や期限切れトークンなら、保存済みのログイン情報で必ず再ログインする。
+          // 古い/権限のないトークンを捨てて、現在の管理者アカウントで再認証する。
           if (!currentUser?.password) {
             throw new Error(`アカウント一覧取得失敗（再ログイン不可）: ${firstError?.message || '保存されたパスワードがありません'}`);
           }
           try {
+            setApiToken('');
             data = await loginAndGetAdminUsers();
           } catch (retryError) {
             throw new Error(`アカウント一覧取得失敗: 初回=${firstError?.message || '認証失敗'} / 再ログイン=${retryError?.message || '不明なエラー'}`);
