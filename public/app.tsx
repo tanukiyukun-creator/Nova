@@ -846,6 +846,28 @@ function App() {
     });
   }, [currentUser.school, currentUser.grade, currentUser.className]);
 
+  // 1対1トーク履歴はサーバーから取得する。
+  useEffect(() => {
+    const room = rooms.find((r) => r.id === activeRoomId);
+    if (!room || room.category !== 'friend' || room.memberIds?.length !== 2 || !getApiToken()) return undefined;
+    const otherId = room.memberIds.find((id) => String(id) !== String(currentUser.id));
+    if (!otherId) return undefined;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const data = await apiRequest(`/api/chats/${encodeURIComponent(otherId)}`);
+        if (cancelled) return;
+        const messages = (data.messages || []).map(m => ({...m,senderId:m.from,sender:m.fromName||'メンバー',
+          time:new Date(m.createdAt||Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),
+          isMe:String(m.from)===String(currentUser.id)}));
+        setRooms(prev => prev.map(r => r.id===activeRoomId ? {...r,messages,unread:0}:r));
+        await apiRequest(`/api/chats/${encodeURIComponent(otherId)}/read`,{method:'POST'}).catch(()=>{});
+      } catch {}
+    };
+    load();
+    const timer=setInterval(load,2500);
+    return ()=>{cancelled=true;clearInterval(timer);};
+  }, [activeRoomId,currentUser.id]);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
   const [messageInput, setMessageInput] = useState('');
   const [friendRequests, setFriendRequests] = useState(savedState?.friendRequests || INITIAL_FRIEND_REQUESTS);
@@ -1557,27 +1579,29 @@ function App() {
     showToast(`${currentUser.grade}${currentUser.className}の標準時間割プレートを読み込みました`);
   };
 
-  // メッセージ送信
-  const handleSendMessage = (e) => {
+  // メッセージ送信：1対1トークはNovaサーバーを正本にする。
+  const handleSendMessage = async (e) => {
     e.preventDefault();
-    if (!messageInput.trim()) return;
-    const newMsg = {
-      id: `m-${Date.now()}`,
-      senderId: currentUser.id,
-      sender: `${currentUser.lastName} ${currentUser.firstName}`,
-      role: effectiveRoles[0] || 'STUDENT',
-      text: messageInput.trim(),
-      time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`,
-      isMe: true,
-    };
-    setRooms((prev) =>
-      prev.map((r) =>
-        r.id === activeRoomId
-          ? { ...r, messages: [...r.messages, newMsg], unread: 0 }
-          : r
-      )
-    );
-    setMessageInput('');
+    const text = messageInput.trim();
+    if (!text || !activeRoomId) return;
+    const room = rooms.find((r) => r.id === activeRoomId);
+    if (!room) return;
+    if (room.category === 'friend' && room.memberIds?.length === 2) {
+      const otherId = room.memberIds.find((id) => String(id) !== String(currentUser.id));
+      if (!otherId) return;
+      try {
+        const sent = await apiRequest(`/api/chats/${encodeURIComponent(otherId)}`, {
+          method: 'POST', body: JSON.stringify({ text }),
+        });
+        const localMsg = { ...sent, senderId: sent.from, sender: sent.fromName || 'メンバー',
+          time: new Date(sent.createdAt || Date.now()).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}),
+          isMe: String(sent.from) === String(currentUser.id) };
+        setRooms(prev => prev.map(r => r.id === activeRoomId ? {...r, messages:[...(r.messages||[]).filter(m=>m.id!==localMsg.id),localMsg],unread:0}:r));
+        setMessageInput('');
+      } catch (error) { showToast(error?.message || 'メッセージを送信できませんでした', 'error'); }
+      return;
+    }
+    showToast('このトークは現在サーバー接続を準備中です', 'error');
   };
 
   // 送信取り消し
