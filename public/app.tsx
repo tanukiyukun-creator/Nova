@@ -1563,6 +1563,7 @@ function App() {
     if (!messageInput.trim()) return;
     const newMsg = {
       id: `m-${Date.now()}`,
+      senderId: currentUser.id,
       sender: `${currentUser.lastName} ${currentUser.firstName}`,
       role: effectiveRoles[0] || 'STUDENT',
       text: messageInput.trim(),
@@ -3154,7 +3155,7 @@ function App() {
                 {activeRoom.messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className={`flex flex-col ${msg.isMe ? 'items-end' : 'items-start'}`}
+                    className={`flex flex-col ${(String(msg.senderId || '') === String(currentUser.id) || msg.isMe === true) ? 'items-end' : 'items-start'}`}
                   >
                     <div className="flex items-center gap-2 mb-1">
                       <span className="text-[11px] text-slate-400">{msg.sender}</span>
@@ -3162,7 +3163,7 @@ function App() {
                     </div>
                     <div
                       className={`max-w-[80%] sm:max-w-md px-4 py-2.5 rounded-2xl text-sm leading-relaxed ${
-                        msg.isMe
+                        (String(msg.senderId || '') === String(currentUser.id) || msg.isMe === true)
                           ? 'bg-gradient-to-br from-[#C5A059] to-[#A8843E] text-[#07090F] font-medium rounded-tr-sm shadow-lg'
                           : 'bg-[#151C2E] border border-white/[0.07] text-[#F5F5F0] rounded-tl-sm'
                       }`}
@@ -3171,7 +3172,7 @@ function App() {
                     </div>
                     <div className="flex items-center gap-2 mt-1">
                       <span className="text-[10px] text-slate-500">{msg.time}</span>
-                      {msg.isMe ? (
+                      {(String(msg.senderId || '') === String(currentUser.id) || msg.isMe === true) ? (
                         <button
                           type="button"
                           onClick={() => handleUnsendMessage(msg.id)}
