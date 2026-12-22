@@ -1175,7 +1175,6 @@ function App() {
           isRemoteSyncRef.current = true;
           if (data.timetablesByClass) setTimetablesByClass(data.timetablesByClass);
           if (Array.isArray(data.tasks)) setTasks(data.tasks);
-          if (Array.isArray(data.rooms) && data.rooms.length > 0) setRooms(data.rooms);
           if (Array.isArray(data.friendRequests)) setFriendRequests(data.friendRequests);
           if (Array.isArray(data.events)) setEvents(data.events);
           if (Array.isArray(data.posts)) setPosts(data.posts);
@@ -1209,7 +1208,6 @@ function App() {
         {
           timetablesByClass,
           tasks,
-          rooms,
           friendRequests,
           events,
           posts,
@@ -1225,7 +1223,6 @@ function App() {
     cloudUser,
     timetablesByClass,
     tasks,
-    rooms,
     friendRequests,
     events,
     posts,
