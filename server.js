@@ -460,8 +460,9 @@ app.post('/api/login',(req,res)=>{
     const attendanceNo=String(req.body.attendanceNo||'').trim();
     const inputDisplayName=normalizeLoginText([lastName,firstName].filter(Boolean).join(' '));
     if(!schoolName||!String(req.body.password||''))return res.status(400).json({error:'学校名・ログイン情報・パスワードを入力してください'});
+    const loginSchoolKey=normalizeSchoolKey(schoolName);
     const candidates=db.users.filter(x=>{
-      if(normalizeLoginText(x.schoolName)!==schoolName)return false;
+      if(normalizeSchoolKey(x.schoolName)!==loginSchoolKey)return false;
       const xLast=normalizeLoginText(x.lastName);
       const xFirst=normalizeLoginText(x.firstName);
       const xDisplay=normalizeLoginText(x.displayName);
