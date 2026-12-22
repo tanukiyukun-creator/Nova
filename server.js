@@ -47,6 +47,11 @@ function normalizeDb(db){
 function normalizeIdentityText(value){
   return String(value??'').normalize('NFKC').replace(/\u3000/g,' ').replace(/\s+/g,' ').trim().toLowerCase();
 }
+function normalizeSchoolKey(value){
+  return normalizeIdentityText(value)
+    .replace(/高等学校/g,'高校')
+    .replace(/学校$/,'学校');
+}
 function dedupeSchools(db){
   const schools=Array.isArray(db.schools)?db.schools:[];
   const kept=[]; const byName=new Map(); const aliases=new Map();
@@ -362,13 +367,17 @@ app.post('/api/register',async(req,res)=>{
     if(!/^[^<>]{1,40}$/.test(lastName)||!/^[^<>]{1,40}$/.test(firstName))return res.status(400).json({error:'氏名を正しく入力してください'});
     if(icon&&icon.length>6*1024*1024)return res.status(400).json({error:'写真のサイズが大きすぎます'});
     const requestedSchoolId=String(schoolId||'').trim();
-    let school=db.schools.find(x=>(requestedSchoolId&&(x.masterId===requestedSchoolId||x.id===requestedSchoolId))||x.name===schoolName);
+    const requestedSchoolKey=normalizeSchoolKey(schoolName);
+    let school=db.schools.find(x=>
+      (requestedSchoolId&&(x.masterId===requestedSchoolId||x.id===requestedSchoolId)) ||
+      normalizeSchoolKey(x.name)===requestedSchoolKey
+    );
     if(!school){
       school={id:id(),masterId:requestedSchoolId||null,name:String(schoolName).trim(),grades:[]};
       db.schools.push(school);
     }
     const normalizedClass=String(className).trim();
-    const schoolKey=normalizeIdentityText(school.name).replace(/高等学校/g,'高校');
+    const schoolKey=normalizeSchoolKey(school.name);
     const exists=db.users.find(u=>
       normalizeIdentityText(u.schoolName||u.schoolId).replace(/高等学校/g,'高校')===schoolKey &&
       normalizeIdentityText(u.grade).replace(/年$/,'')===normalizeIdentityText(grade).replace(/年$/,'') &&
@@ -974,10 +983,11 @@ app.get('/api/school/users',auth,(req,res)=>{
       return res.status(403).json({error:'管理者権限がありません。もう一度ログインしてください'});
     if(dedupeExactUsers(db))save(db);
     const seen=new Set();
+    const adminSchoolKey=normalizeSchoolKey(req.user.schoolName);
     const list=db.users
-      .filter(u=>u.schoolId===req.user.schoolId)
+      .filter(u=>normalizeSchoolKey(u.schoolName)===adminSchoolKey)
       .filter(u=>{
-        const key=[u.schoolId,u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');
+        const key=[normalizeSchoolKey(u.schoolName),u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');
         if(seen.has(key))return false;
         seen.add(key);
         return true;
