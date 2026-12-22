@@ -680,20 +680,20 @@ app.post('/api/chats/:otherId',auth,async(req,res)=>{try{
   wss.clients.forEach(c=>{if(c.readyState===1)c.send(JSON.stringify({type:'message',message:payload}))});
   res.json(payload);
 }catch(e){res.status(e.status||400).json({error:e.message||'メッセージを送信できません'})}});
-app.post('/api/chats/:otherId/read',auth,async(req,res)=>{try{
-  const rows=loadDirectMessages();
-  let changed=false;
-  const mark=(m)=>{
-    if(String(m.from)===String(req.params.otherId)&&String(m.to)===String(req.user.id)){
-      m.readBy=Array.isArray(m.readBy)?m.readBy:[];
-      if(!m.readBy.some(x=>String(x)===String(req.user.id))){m.readBy.push(req.user.id);changed=true}
-    }
-  };
-  rows.forEach(mark);
-  (db.messages||[]).forEach(m=>{if(m.type==='direct')mark(m)});
-  if(changed)saveDirectMessages(rows);
-  res.json({ok:true});
-}catch(e){res.status(500).json({error:'既読更新に失敗しました'})}});
+app.post('/api/chats/:otherId/read',auth,async(req,res)=>{
+  try{
+    const rows=loadDirectMessages();
+    let changed=false;
+    rows.forEach(m=>{
+      if(String(m.from)===String(req.params.otherId)&&String(m.to)===String(req.user.id)){
+        m.readBy=Array.isArray(m.readBy)?m.readBy:[];
+        if(!m.readBy.some(x=>String(x)===String(req.user.id))){m.readBy.push(req.user.id);changed=true}
+      }
+    });
+    if(changed)saveDirectMessages(rows);
+    res.json({ok:true});
+  }catch(e){res.status(500).json({error:'既読更新に失敗しました'})}
+});
 app.post('/api/messages/:id/delete',auth,(req,res)=>{const db=load();const m=db.messages.find(x=>x.id===req.params.id)||loadDirectMessages().find(x=>x.id===req.params.id);if(!m)return res.status(404).json({error:'メッセージが見つかりません'});if(String(m.from)!==String(req.user.id))return res.status(403).json({error:'自分のメッセージのみ送信取り消しできます'});if(m.type==='direct'){const rows=loadDirectMessages().filter(x=>x.id!==m.id);saveDirectMessages(rows)}else{db.messages=db.messages.filter(x=>x.id!==m.id);save(db)}wss.clients.forEach(c=>{if(c.readyState===1)c.send(JSON.stringify({type:'message_deleted',messageId:m.id}))});res.json({ok:true});});
 app.post('/api/talks/:room/read',auth,async(req,res)=>{const room=String(req.params.room);if(!['class','classadmin','gradeadmin'].includes(room))return res.status(400).json({error:'トーク種別が不正です'});try{await withDbWrite(db=>{const talk=ensureTalk(db,req.user,room);if(!talk.memberIds.includes(req.user.id))throw Object.assign(new Error('このトークのメンバーではありません'),{status:403});const ids=db.talks.filter(t=>t.room===room&&String(t.schoolId)===String(req.user.schoolId)&&(room==='gradeadmin'||String(t.grade||'')===String(req.user.grade))&&(room==='gradeadmin'||String(t.className||'')===String(req.user.className))).map(t=>t.id);if(!ids.includes(talk.id))ids.push(talk.id);db.messages.filter(m=>!m.deleted&&ids.includes(m.talkId)&&m.from!==req.user.id).forEach(m=>{m.readBy=Array.isArray(m.readBy)?m.readBy:[];if(!m.readBy.includes(req.user.id))m.readBy.push(req.user.id)})});res.json({ok:true})}catch(e){res.status(e.status||500).json({error:e.message||'既読更新に失敗しました'})}});
 app.post('/api/groups/:id/read',auth,async(req,res)=>{try{await withDbWrite(db=>{const talk=(db.talks||[]).find(t=>t.id===req.params.id&&t.room==='group');if(!talk||!talk.memberIds.includes(req.user.id))throw Object.assign(new Error('このグループのメンバーではありません'),{status:403});db.messages.filter(m=>!m.deleted&&m.talkId===talk.id&&m.from!==req.user.id).forEach(m=>{m.readBy=Array.isArray(m.readBy)?m.readBy:[];if(!m.readBy.includes(req.user.id))m.readBy.push(req.user.id)})});res.json({ok:true})}catch(e){res.status(e.status||500).json({error:e.message||'既読更新に失敗しました'})}});
