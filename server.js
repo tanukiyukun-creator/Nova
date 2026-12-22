@@ -984,11 +984,18 @@ app.get('/api/school/users',auth,(req,res)=>{
       return res.status(403).json({error:'管理者権限がありません。もう一度ログインしてください'});
     if(dedupeExactUsers(db))save(db);
     const seen=new Set();
-    const adminSchoolKey=normalizeSchoolKey(req.user.schoolName);
-    const list=db.users
-      .filter(u=>normalizeSchoolKey(u.schoolName)===adminSchoolKey)
+    // SUPER_ADMINは全国/全学校の管理者なので、学校名で絞り込まず
+    // サーバーに登録されている全アカウントを一覧化する。
+    // SCHOOL_ADMINだけは従来どおり自校のアカウントに限定する。
+    const sourceUsers=hasRole(req.user,'SUPER_ADMIN')
+      ? db.users
+      : db.users.filter(u=>normalizeSchoolKey(u.schoolName)===normalizeSchoolKey(req.user.schoolName));
+    const list=sourceUsers
       .filter(u=>{
-        const key=[normalizeSchoolKey(u.schoolName),u.grade,u.className,u.attendanceNo,u.lastName,u.firstName].map(normalizeIdentityText).join('|');
+        const key=[
+          normalizeSchoolKey(u.schoolName),u.grade,u.className,u.attendanceNo,
+          u.lastName,u.firstName
+        ].map(normalizeIdentityText).join('|');
         if(seen.has(key))return false;
         seen.add(key);
         return true;
