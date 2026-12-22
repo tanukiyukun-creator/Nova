@@ -249,7 +249,7 @@ function migrateDirectMessages(){
 let dbWriteQueue=Promise.resolve();
 async function withDbWrite(mutator){
   const run=dbWriteQueue.then(async()=>{
-    const db=load();
+    const db=await refreshPersistentDb();
     const result=await mutator(db);
     save(db);
     // 登録・権限変更など、レスポンス後すぐ別インスタンスから読まれる
