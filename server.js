@@ -56,7 +56,7 @@ function dedupeSchools(db){
   const schools=Array.isArray(db.schools)?db.schools:[];
   const kept=[]; const byName=new Map(); const aliases=new Map();
   for(const school of schools){
-    const key=normalizeIdentityText(school.name);
+    const key=normalizeSchoolKey(school.name);
     if(!key){kept.push(school);continue;}
     const existing=byName.get(key);
     if(!existing){byName.set(key,school);kept.push(school);continue;}
@@ -88,16 +88,16 @@ function dedupeExactUsers(db){
   const aliases=db.userAliases&&typeof db.userAliases==='object'?db.userAliases:{};
   let changed=false;
   for(const user of users){
-    // 出席番号は同一学校・学年・クラス内で一意。
-    // 過去データに氏名表記ゆれがあっても同一人物として統合できるよう、
-    // 重複判定は「学校・学年・クラス・出席番号」を正本キーにする。
-    const schoolKey=normalizeIdentityText(user.schoolName||user.schoolId)
-      .replace(/高等学校/g,'高校');
+    // 同一人物の重複登録だけを統合する。
+    // 出席番号だけでは別人を誤って削除してしまうため、氏名まで正本キーに含める。
+    const schoolKey=normalizeSchoolKey(user.schoolName||user.schoolId);
     const key=[
       schoolKey,
       normalizeIdentityText(user.grade).replace(/年$/,''),
       normalizeIdentityText(user.className).replace(/組$/,''),
-      normalizeIdentityText(user.attendanceNo)
+      normalizeIdentityText(user.attendanceNo),
+      normalizeIdentityText(user.lastName),
+      normalizeIdentityText(user.firstName)
     ].join('|');
     const existing=byKey.get(key);
     if(!existing){
