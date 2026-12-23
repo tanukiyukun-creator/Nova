@@ -998,3 +998,1376 @@
                     local.isImposter = rp.role === 'imposter';
                     local.votedFor = rp.votedFor;
                     if (rp.id !== myUid && !(isHost && rp.isBot)) {
+                        local.x = rp.x;
+                        local.y = rp.y;
+                        local.facing = rp.facing || 1;
+                    }
+                }
+            });
+
+            if (data.status === 'playing' && gameState !== 'playing' && gameState !== 'task' && gameState !== 'admin' && gameState !== 'camera') {
+                startOnlinePlayUI();
+            } else if (data.status === 'meeting' && gameState !== 'meeting') {
+                const info = data.meetingInfo || { isReport: false, reporter: '誰か', room: '食堂' };
+                openMeetingUI(info.isReport, info.reporter, info.room);
+            } else if (data.status === 'meeting' && gameState === 'meeting') {
+                renderChatMessages();
+            }
+            updateAliveLabel();
+        }
+
+        function startOnlinePlayUI() {
+            tasks = INITIAL_TASKS.map(t => ({ ...t, done: false }));
+            document.getElementById('lobbyModal').classList.add('hidden');
+            document.getElementById('meetingModal').classList.add('hidden');
+            document.getElementById('ejectModal').classList.add('hidden');
+            hudTop.classList.remove('hidden');
+            hudActions.classList.remove('hidden');
+            const badge = document.getElementById('onlineRoomBadge');
+            badge.textContent = `部屋:${roomCode}`;
+            badge.classList.remove('hidden');
+            if (showJoystick) joystickZone.classList.remove('hidden');
+
+            const me = getMe();
+            const roleBadge = document.getElementById('roleBadge');
+            if (me && me.isImposter) {
+                roleBadge.textContent = 'インポスター';
+                roleBadge.className = 'px-2 py-0.5 rounded-full bg-rose-900 text-rose-200 border border-rose-400 font-bold';
+                imposterActions.classList.remove('hidden');
+                document.getElementById('killCooldownLabel').classList.remove('hidden');
+            } else {
+                roleBadge.textContent = 'クルー';
+                roleBadge.className = 'px-2 py-0.5 rounded-full bg-sky-900 text-sky-200 border border-sky-400 font-bold';
+                imposterActions.classList.add('hidden');
+                document.getElementById('killCooldownLabel').classList.add('hidden');
+            }
+            gameState = 'playing';
+            showToast('ゲームスタート！');
+        }
+
+        function createBotState(id, name, colorObj, isImposter, x, y) {
+            return {
+                id, name, color: colorObj.hex, visor: colorObj.visor,
+                role: isImposter ? 'imposter' : 'crew',
+                isPlayer: false, isBot: true, isImposter,
+                x, y, radius: 20, facing: 1, alive: true,
+                walkAnim: 0, lastRoom: '食堂',
+                targetX: null, targetY: null, waitTimer: 0.5 + Math.random(),
+                stuckTimer: 0, lastCheckX: x, lastCheckY: y,
+                taskWorkTimer: 0, currentTaskId: null, scanningTimer: 0
+            };
+        }
+
+        function initBotGame() {
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            tasks = INITIAL_TASKS.map(t => ({ ...t, done: false }));
+            bodies = [];
+            particles = [];
+            chatMessages = [];
+            lightsOut = false;
+            reactorMeltdown = false;
+            reactorTimer = 45;
+            doorLockCooldown = 10;
+            DOORS.forEach(d => { d.closed = false; d.timer = 0; });
+            sabotageBanner.classList.add('hidden');
+            reactorBanner.classList.add('hidden');
+            sabotageCooldown = 16;
+            killCooldown = 10;
+            emergencyCooldown = 6;
+
+            const imposterIdx = selectedPlayerRole === 'imposter'
+                ? 0
+                : Math.floor(Math.random() * 6) + 1;
+
+            const botNames = ['あなた', 'レッド', 'グリーン', 'イエロー', 'パープル', 'オレンジ', 'ピンク'];
+            characters = SUIT_COLORS.map((c, idx) => {
+                const ang = (idx / 7) * Math.PI * 2;
+                const sx = EMERGENCY_BTN.x + Math.cos(ang) * 95;
+                const sy = EMERGENCY_BTN.y + Math.sin(ang) * 95;
+                if (idx === 0) {
+                    return {
+                        id: myUid, name: botNames[idx], color: c.hex, visor: c.visor,
+                        role: idx === imposterIdx ? 'imposter' : 'crew',
+                        isPlayer: true, isBot: false, isImposter: idx === imposterIdx,
+                        x: sx, y: sy, radius: 20, facing: 1, alive: true,
+                        walkAnim: 0, lastRoom: '食堂', scanningTimer: 0
+                    };
+                }
+                return createBotState('bot_' + idx, botNames[idx], c, idx === imposterIdx, sx, sy);
+            });
+
+            const p = getMe();
+            camera.x = p.x;
+            camera.y = p.y;
+
+            const roleBadge = document.getElementById('roleBadge');
+            document.getElementById('onlineRoomBadge').classList.add('hidden');
+            if (p.isImposter) {
+                roleBadge.textContent = 'インポスター';
+                roleBadge.className = 'px-2 py-0.5 rounded-full bg-rose-900 text-rose-200 border border-rose-400 font-bold';
+                imposterActions.classList.remove('hidden');
+                document.getElementById('killCooldownLabel').classList.remove('hidden');
+            } else {
+                roleBadge.textContent = 'クルー';
+                roleBadge.className = 'px-2 py-0.5 rounded-full bg-sky-900 text-sky-200 border border-sky-400 font-bold';
+                imposterActions.classList.add('hidden');
+                document.getElementById('killCooldownLabel').classList.add('hidden');
+            }
+
+            updateTaskBar();
+            updateAliveLabel();
+
+            gameState = 'playing';
+            document.getElementById('titleScreen').classList.add('hidden');
+            document.getElementById('endScreen').classList.add('hidden');
+            document.getElementById('ejectModal').classList.add('hidden');
+            document.getElementById('meetingModal').classList.add('hidden');
+            hudTop.classList.remove('hidden');
+            hudActions.classList.remove('hidden');
+            if (showJoystick) joystickZone.classList.remove('hidden');
+
+            showToast(p.isImposter
+                ? 'あなたはインポスターです！停電・炉心異常・ドアロック・ベントを活用しよう'
+                : '全12タスクを完了するか、インポスターを見つけて追放しよう！'
+            );
+        }
+
+        // 歩行可能判定・部屋判定（閉鎖中の電子ドアも考慮）
+        function isWalkable(x, y, margin = 15) {
+            const pts = [
+                { x: x - margin, y: y - margin },
+                { x: x + margin, y: y - margin },
+                { x: x - margin, y: y + margin },
+                { x: x + margin, y: y + margin }
+            ];
+            const insideRect = pts.every(pt =>
+                WALKABLE_RECTS.some(r =>
+                    pt.x >= r.x && pt.x <= r.x + r.w && pt.y >= r.y && pt.y <= r.y + r.h
+                )
+            );
+            if (!insideRect) return false;
+            for (const d of DOORS) {
+                if (!d.closed) continue;
+                if (x + margin > d.x && x - margin < d.x + d.w && y + margin > d.y && y - margin < d.y + d.h) {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        function getRoomName(x, y) {
+            for (const r of ROOMS) {
+                if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.name;
+            }
+            return '通路';
+        }
+
+        function dist(x1, y1, x2, y2) {
+            return Math.hypot(x2 - x1, y2 - y1);
+        }
+
+        function spawnSmoke(x, y, color) {
+            for (let i = 0; i < 18; i++) {
+                const ang = Math.random() * Math.PI * 2;
+                const spd = Math.random() * 80 + 25;
+                particles.push({
+                    x, y,
+                    vx: Math.cos(ang) * spd,
+                    vy: Math.sin(ang) * spd,
+                    r: Math.random() * 9 + 5,
+                    color: i % 3 === 0 ? color : '#e2e8f0',
+                    life: 0.7 + Math.random() * 0.4
+                });
+            }
+        }
+
+        // サボタージュ・ギミック制御
+        async function triggerLightsOut() {
+            if (lightsOut) return;
+            lightsOut = true;
+            sabotageBanner.classList.remove('hidden');
+            playTone(190, 'sawtooth', 0.25, 0.12);
+            showToast('停電発生！電気室のブレーカーを直そう！', 3000);
+            if (isOnlineMode && roomCode) {
+                try { await updateDoc(roomDocRef(roomCode), { lightsOut: true }); } catch (e) {}
+            }
+        }
+
+        async function fixLightsOut() {
+            lightsOut = false;
+            sabotageBanner.classList.add('hidden');
+            playTone(580, 'sine', 0.18);
+            showToast('電気室のブレーカーを復旧しました！');
+            if (isOnlineMode && roomCode) {
+                try { await updateDoc(roomDocRef(roomCode), { lightsOut: false }); } catch (e) {}
+            }
+        }
+
+        function triggerReactorMeltdown() {
+            if (reactorMeltdown) return;
+            reactorMeltdown = true;
+            reactorTimer = 45;
+            reactorBanner.classList.remove('hidden');
+            playTone(150, 'sawtooth', 0.35, 0.14);
+            showToast('☢️ リアクター異常発生！45秒以内に解除しよう！', 3500);
+        }
+
+        function fixReactorMeltdown() {
+            reactorMeltdown = false;
+            reactorBanner.classList.add('hidden');
+            playTone(620, 'sine', 0.22);
+            showToast('リアクターを正常化しました！');
+        }
+
+        function triggerDoorLock() {
+            if (doorLockCooldown > 0) return;
+            DOORS.forEach(d => { d.closed = true; d.timer = 8; });
+            doorLockCooldown = 18;
+            playTone(220, 'square', 0.18);
+            showToast('主要エリアの電子ドアを8秒間ロックしました！');
+        }
+
+        // タスク進捗更新＆勝敗判定
+        async function updateTaskBar() {
+            if (!tasks.length) return;
+            const done = tasks.filter(t => t.done).length;
+            const pct = Math.round((done / tasks.length) * 100);
+            totalTaskPercent = pct;
+            document.getElementById('taskPercent').textContent = pct + '%';
+            document.getElementById('taskBarFill').style.width = pct + '%';
+            if (isOnlineMode && roomCode) {
+                try { await updateDoc(roomDocRef(roomCode), { taskPercent: pct }); } catch (e) {}
+            }
+            if (pct >= 100 && gameState === 'playing') {
+                const me = getMe();
+                endGame(me && !me.isImposter, 'すべてのタスクが完了しました！');
+            }
+        }
+
+        function updateAliveLabel() {
+            const alive = characters.filter(c => c.alive).length;
+            document.getElementById('aliveCountLabel').textContent = `生存: ${alive}人`;
+        }
+
+        function checkWinCondition() {
+            const aliveCrew = characters.filter(c => c.alive && !c.isImposter).length;
+            const aliveImp = characters.filter(c => c.alive && c.isImposter).length;
+            const me = getMe();
+            if (!me) return false;
+            if (aliveImp === 0) {
+                endGame(!me.isImposter, 'インポスターを追放しました！');
+                return true;
+            }
+            if (!me.alive) {
+                endGame(false, 'あなたは機能停止／追放されました…');
+                return true;
+            }
+            if (aliveCrew <= aliveImp) {
+                endGame(me.isImposter, 'インポスターが多数派になりました！');
+                return true;
+            }
+            return false;
+        }
+
+        function endGame(isWin, reason) {
+            gameState = 'end';
+            clearInterval(meetingTimerId);
+            hudTop.classList.add('hidden');
+            hudActions.classList.add('hidden');
+            joystickZone.classList.add('hidden');
+            sabotageBanner.classList.add('hidden');
+            reactorBanner.classList.add('hidden');
+            ['taskModal', 'adminModal', 'cameraModal', 'meetingModal', 'ejectModal'].forEach(id => {
+                document.getElementById(id).classList.add('hidden');
+            });
+
+            const t = document.getElementById('endTitle');
+            t.textContent = isWin ? '勝利！' : '敗北…';
+            t.className = `text-3xl sm:text-4xl font-black mb-2 ${isWin ? 'text-emerald-400' : 'text-rose-400'}`;
+            document.getElementById('endReason').textContent = reason;
+
+            const list = document.getElementById('endRolesList');
+            list.innerHTML = '';
+            characters.forEach(c => {
+                const div = document.createElement('div');
+                div.className = `flex items-center justify-between px-3 py-2 rounded-xl border ${c.isImposter ? 'bg-rose-950/60 border-rose-500' : 'bg-slate-900 border-slate-600'}`;
+                div.innerHTML = `<div class="flex items-center gap-2"><span class="w-4 h-4 rounded-full border border-white" style="background:${c.color}"></span><span class="font-bold text-white">${c.name}</span></div><span class="font-black ${c.isImposter ? 'text-rose-300' : 'text-emerald-300'}">${c.isImposter ? 'インポスター' : 'クルー'}</span>`;
+                list.appendChild(div);
+            });
+            document.getElementById('endScreen').classList.remove('hidden');
+        }
+
+        // タスクミニゲーム
+        function openTaskModal(task) {
+            gameState = 'task';
+            document.getElementById('taskTitle').textContent = `タスク：${task.name}`;
+            const content = document.getElementById('taskContent');
+            content.innerHTML = '';
+            document.getElementById('taskModal').classList.remove('hidden');
+
+            const done = () => {
+                task.done = true;
+                playTone(660, 'sine', 0.16);
+                setTimeout(() => playTone(880, 'sine', 0.22), 110);
+                document.getElementById('taskModal').classList.add('hidden');
+                gameState = 'playing';
+                showToast(`「${task.name}」完了！`);
+                updateTaskBar();
+            };
+
+            if (task.type === 'numbers') {
+                let nextNum = 1;
+                const nums = [1, 2, 3, 4, 5, 6].sort(() => Math.random() - 0.5);
+                const msg = document.createElement('p');
+                msg.className = 'text-sm text-slate-200 font-bold mb-4';
+                msg.textContent = '1 から 6 まで順番にタップしてください';
+                content.appendChild(msg);
+                const grid = document.createElement('div');
+                grid.className = 'grid grid-cols-3 gap-3 w-full max-w-[240px]';
+                nums.forEach(n => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'game-btn h-14 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-sky-300 text-white font-black text-xl';
+                    b.textContent = n;
+                    b.addEventListener('click', () => {
+                        if (n === nextNum) {
+                            b.disabled = true;
+                            b.className = 'h-14 rounded-xl bg-emerald-600 border-2 border-emerald-200 text-white font-black text-xl';
+                            playTone(300 + n * 65, 'sine', 0.08);
+                            nextNum++;
+                            if (nextNum > 6) setTimeout(done, 240);
+                        } else {
+                            playTone(150, 'sawtooth', 0.15);
+                            msg.textContent = '順番が違います！1からやり直し';
+                            nextNum = 1;
+                            Array.from(grid.children).forEach(btn => {
+                                btn.disabled = false;
+                                btn.className = 'game-btn h-14 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-sky-300 text-white font-black text-xl';
+                            });
+                        }
+                    });
+                    grid.appendChild(b);
+                });
+                content.appendChild(grid);
+            } else if (task.type === 'gauge') {
+                const msg = document.createElement('p');
+                msg.className = 'text-sm text-slate-200 font-bold mb-6';
+                msg.textContent = '緑色のゾーンで「止める」を押そう！';
+                content.appendChild(msg);
+                const bar = document.createElement('div');
+                bar.className = 'relative w-full h-10 bg-slate-900 rounded-full border-2 border-slate-500 overflow-hidden mb-6';
+                bar.innerHTML = `<div class="absolute top-0 bottom-0 left-[37%] w-[26%] bg-emerald-500/80 border-x-2 border-emerald-200"></div><div id="gaugeCursor" class="gauge-cursor absolute top-0 bottom-0 w-4 bg-white rounded-full shadow-lg"></div>`;
+                content.appendChild(bar);
+                const stopBtn = document.createElement('button');
+                stopBtn.type = 'button';
+                stopBtn.className = 'game-btn px-8 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 border-2 border-sky-200 text-white font-black text-lg';
+                stopBtn.textContent = '止める！';
+                stopBtn.addEventListener('click', () => {
+                    const cursor = document.getElementById('gaugeCursor');
+                    const br = bar.getBoundingClientRect();
+                    const cr = cursor.getBoundingClientRect();
+                    const rel = ((cr.left + cr.width / 2) - br.left) / br.width;
+                    if (rel >= 0.35 && rel <= 0.65) {
+                        cursor.style.animationPlayState = 'paused';
+                        setTimeout(done, 250);
+                    } else {
+                        playTone(160, 'sawtooth', 0.14);
+                        msg.textContent = 'ズレました！もう一度！';
+                    }
+                });
+                content.appendChild(stopBtn);
+            } else if (task.type === 'lever') {
+                const msg = document.createElement('p');
+                msg.className = 'text-sm text-slate-200 font-bold mb-6';
+                msg.textContent = 'レバーを3回連続で引いて処理しよう！';
+                content.appendChild(msg);
+                let pulls = 0;
+                const bar = document.createElement('div');
+                bar.className = 'w-48 h-4 bg-slate-900 rounded-full overflow-hidden border border-slate-600 mb-6';
+                const fill = document.createElement('div');
+                fill.className = 'h-full bg-amber-400 transition-all duration-200';
+                fill.style.width = '0%';
+                bar.appendChild(fill);
+                content.appendChild(bar);
+                const leverBtn = document.createElement('button');
+                leverBtn.type = 'button';
+                leverBtn.className = 'game-btn px-8 py-4 rounded-2xl bg-gradient-to-b from-amber-500 to-orange-700 border-2 border-amber-200 text-white font-black text-lg';
+                leverBtn.textContent = 'レバーを引く (0/3)';
+                leverBtn.addEventListener('click', () => {
+                    pulls++;
+                    playTone(280 + pulls * 90, 'triangle', 0.14);
+                    fill.style.width = `${Math.round((pulls / 3) * 100)}%`;
+                    leverBtn.textContent = `レバーを引く (${pulls}/3)`;
+                    if (pulls >= 3) { leverBtn.disabled = true; setTimeout(done, 250); }
+                });
+                content.appendChild(leverBtn);
+            } else {
+                const colors = [{ name: '赤', hex: '#ef4444' }, { name: '青', hex: '#3b82f6' }, { name: '黄', hex: '#facc15' }];
+                let selected = null, matched = 0;
+                const msg = document.createElement('p');
+                msg.className = 'text-sm text-slate-200 font-bold mb-4';
+                msg.textContent = '左と右の同じ色の端子をタップして接続！';
+                content.appendChild(msg);
+                const wrap = document.createElement('div');
+                wrap.className = 'flex justify-between w-full max-w-[260px] gap-8';
+                const left = document.createElement('div');
+                left.className = 'flex flex-col gap-3 flex-1';
+                const right = document.createElement('div');
+                right.className = 'flex flex-col gap-3 flex-1';
+                colors.forEach(c => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'game-btn py-3 rounded-xl border-2 border-white text-slate-950 font-black text-sm';
+                    b.style.background = c.hex;
+                    b.textContent = c.name;
+                    b.addEventListener('click', () => {
+                        selected = c.name;
+                        Array.from(left.children).forEach(x => x.style.outline = 'none');
+                        b.style.outline = '3px solid #38bdf8';
+                    });
+                    left.appendChild(b);
+                });
+                [...colors].sort(() => Math.random() - 0.5).forEach(c => {
+                    const b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'game-btn py-3 rounded-xl border-2 border-white text-slate-950 font-black text-sm';
+                    b.style.background = c.hex;
+                    b.textContent = c.name;
+                    b.addEventListener('click', () => {
+                        if (!selected) return;
+                        if (selected === c.name) {
+                            b.disabled = true; b.textContent = 'OK';
+                            const lm = Array.from(left.children).find(x => x.textContent === c.name);
+                            if (lm) { lm.disabled = true; lm.textContent = 'OK'; lm.style.outline = 'none'; }
+                            selected = null; matched++;
+                            if (matched === colors.length) setTimeout(done, 250);
+                        } else {
+                            msg.textContent = '色が違います！';
+                        }
+                    });
+                    right.appendChild(b);
+                });
+                wrap.appendChild(left); wrap.appendChild(right);
+                content.appendChild(wrap);
+            }
+        }
+        document.getElementById('btnCloseTask').addEventListener('click', () => {
+            document.getElementById('taskModal').classList.add('hidden');
+            gameState = 'playing';
+        });
+
+        // アドミン端末描画
+        function drawAdminMap() {
+            const sx = adminCanvas.width / WORLD_W, sy = adminCanvas.height / WORLD_H;
+            aCtx.fillStyle = '#04120c';
+            aCtx.fillRect(0, 0, adminCanvas.width, adminCanvas.height);
+            aCtx.fillStyle = '#14532d';
+            CORRIDORS.forEach(c => aCtx.fillRect(c.x * sx, c.y * sy, c.w * sx, c.h * sy));
+            ROOMS.forEach(r => {
+                aCtx.fillStyle = '#064e3b'; aCtx.strokeStyle = '#34d399'; aCtx.lineWidth = 2;
+                aCtx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+                aCtx.strokeRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+                const total = characters.filter(c => c.alive && c.x >= r.x && c.x <= r.x + r.w && c.y >= r.y && c.y <= r.y + r.h).length
+                    + bodies.filter(b => b.x >= r.x && b.x <= r.x + r.w && b.y >= r.y && b.y <= r.y + r.h).length;
+                aCtx.fillStyle = '#a7f3d0'; aCtx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif'; aCtx.textAlign = 'center';
+                aCtx.fillText(r.name, (r.x + r.w / 2) * sx, (r.y + r.h / 2 - 8) * sy);
+                for (let i = 0; i < total; i++) {
+                    aCtx.fillStyle = '#fde047';
+                    aCtx.beginPath();
+                    aCtx.arc((r.x + r.w / 2) * sx + (i - (total - 1) / 2) * 14, (r.y + r.h / 2 + 8) * sy, 5, 0, Math.PI * 2);
+                    aCtx.fill();
+                }
+            });
+        }
+        document.getElementById('btnCloseAdmin').addEventListener('click', () => {
+            document.getElementById('adminModal').classList.add('hidden');
+            gameState = 'playing';
+        });
+
+        // セキュリティカメラ描画
+        function drawCameraFeed() {
+            const cam = CAMERAS[activeCamIndex];
+            document.getElementById('cameraTitle').textContent = cam.name;
+            cCtx.fillStyle = '#050814';
+            cCtx.fillRect(0, 0, cameraCanvas.width, cameraCanvas.height);
+            cCtx.save();
+            cCtx.translate(cameraCanvas.width / 2 - cam.x, cameraCanvas.height / 2 - cam.y);
+            drawWorldBase(cCtx);
+            bodies.forEach(b => drawBody(cCtx, b));
+            characters.filter(c => c.alive).sort((a, b) => a.y - b.y).forEach(c => drawCharacter(cCtx, c));
+            cCtx.restore();
+            cCtx.fillStyle = 'rgba(0, 255, 255, 0.04)';
+            for (let y = 0; y < cameraCanvas.height; y += 6) cCtx.fillRect(0, y, cameraCanvas.width, 2);
+        }
+        document.getElementById('btnPrevCam').addEventListener('click', () => { activeCamIndex = (activeCamIndex - 1 + CAMERAS.length) % CAMERAS.length; });
+        document.getElementById('btnNextCam').addEventListener('click', () => { activeCamIndex = (activeCamIndex + 1) % CAMERAS.length; });
+        document.getElementById('btnCloseCamera').addEventListener('click', () => {
+            document.getElementById('cameraModal').classList.add('hidden');
+            gameState = 'playing';
+        });
+
+        // 緊急会議・チャット・投票・追放
+        async function startMeeting(isReport, reporterName, bodyRoom) {
+            if (isOnlineMode && roomCode) {
+                try {
+                    await updateDoc(roomDocRef(roomCode), {
+                        status: 'meeting',
+                        meetingInfo: { isReport, reporter: reporterName, room: bodyRoom }
+                    });
+                } catch (e) {}
+            }
+            openMeetingUI(isReport, reporterName, bodyRoom);
+        }
+
+        function openMeetingUI(isReport, reporterName, bodyRoom) {
+            gameState = 'meeting';
+            hasVoted = false;
+            meetingTimeLeft = 60;
+            playTone(300, 'square', 0.18);
+            document.getElementById('meetingTitle').textContent = isReport ? '通報！緊急会議' : '緊急会議';
+            document.getElementById('meetingSub').textContent = isReport
+                ? `${reporterName}が「${bodyRoom}」で機能停止したクルーを発見！`
+                : '食堂の緊急ボタンが押されました！';
+            document.getElementById('meetingTimer').textContent = meetingTimeLeft;
+
+            const voteList = document.getElementById('voteList');
+            voteList.innerHTML = '';
+            characters.forEach(c => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.disabled = !c.alive;
+                btn.className = `game-btn flex items-center gap-2 p-2.5 rounded-2xl border-2 text-left ${c.alive ? 'bg-slate-800 hover:bg-slate-700 border-slate-500 text-white' : 'bg-slate-900/50 border-slate-800 text-slate-500 opacity-50'}`;
+                btn.innerHTML = `<span class="w-8 h-8 rounded-full border-2 border-white shrink-0" style="background:${c.color}"></span><div class="overflow-hidden"><div class="font-bold text-sm truncate">${c.name}</div><div class="text-[11px] ${c.alive ? 'text-emerald-300' : 'text-rose-400'}">${c.alive ? '生存' : '脱落'}</div></div>`;
+                btn.addEventListener('click', () => submitVote(c.id));
+                voteList.appendChild(btn);
+            });
+            document.getElementById('btnSkipVote').disabled = false;
+
+            if (!isOnlineMode) {
+                chatMessages = [];
+                const aliveBots = characters.filter(c => c.alive && !c.isPlayer);
+                const rNames = ROOMS.map(r => r.name);
+                aliveBots.forEach((ai, i) => {
+                    setTimeout(() => {
+                        if (gameState !== 'meeting') return;
+                        const text = ai.isImposter
+                            ? `さっきまで「${rNames[Math.floor(Math.random() * rNames.length)]}」でタスクしてたよ。`
+                            : `自分は直前に「${ai.lastRoom}」で動いていたよ。`;
+                        chatMessages.push({ sender: ai.name, color: ai.color, text });
+                        renderChatMessages();
+                    }, (i + 1) * 450);
+                });
+            }
+            renderChatMessages();
+            document.getElementById('meetingModal').classList.remove('hidden');
+
+            clearInterval(meetingTimerId);
+            meetingTimerId = setInterval(() => {
+                meetingTimeLeft--;
+                document.getElementById('meetingTimer').textContent = meetingTimeLeft;
+                if (meetingTimeLeft <= 0) submitVote('skip');
+            }, 1000);
+        }
+
+        function renderChatMessages() {
+            const logsEl = document.getElementById('meetingLogs');
+            logsEl.innerHTML = '';
+            chatMessages.forEach(m => {
+                const bubble = document.createElement('div');
+                bubble.className = 'flex items-start gap-2 bg-slate-900/90 border border-slate-700 rounded-xl p-2';
+                bubble.innerHTML = `<span class="w-5 h-5 rounded-full border border-white shrink-0 mt-0.5" style="background:${m.color}"></span><div><div class="text-[11px] font-bold text-slate-400">${m.sender}</div><div class="text-slate-100">${m.text}</div></div>`;
+                logsEl.appendChild(bubble);
+            });
+            logsEl.scrollTop = logsEl.scrollHeight;
+        }
+
+        async function sendChatMessage(text) {
+            const msg = text.trim();
+            if (!msg) return;
+            const me = getMe();
+            const entry = { sender: me ? me.name : myNickname, color: me ? me.color : '#38bdf8', text: msg };
+            chatMessages.push(entry);
+            renderChatMessages();
+            if (isOnlineMode && roomCode) {
+                try { await updateDoc(roomDocRef(roomCode), { messages: chatMessages.slice(-30) }); } catch (e) {}
+            }
+        }
+
+        document.getElementById('btnSendChat').addEventListener('click', () => {
+            const inp = document.getElementById('chatInput');
+            sendChatMessage(inp.value);
+            inp.value = '';
+        });
+        document.getElementById('chatInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') document.getElementById('btnSendChat').click();
+        });
+        document.querySelectorAll('.quick-chat').forEach(btn => {
+            btn.addEventListener('click', () => sendChatMessage(btn.textContent));
+        });
+
+        function submitVote(playerChoiceId) {
+            if (hasVoted) return;
+            hasVoted = true;
+            clearInterval(meetingTimerId);
+            document.getElementById('btnSkipVote').disabled = true;
+
+            const votes = {};
+            const add = id => { votes[id] = (votes[id] || 0) + 1; };
+            add(playerChoiceId);
+
+            const aliveAIs = characters.filter(c => c.alive && c.id !== myUid);
+            const cands = characters.filter(c => c.alive).map(c => c.id);
+            aliveAIs.forEach(() => {
+                if (Math.random() < 0.45 && playerChoiceId !== 'skip') add(playerChoiceId);
+                else if (Math.random() < 0.25) add('skip');
+                else add(cands[Math.floor(Math.random() * cands.length)]);
+            });
+
+            let topId = 'skip', topCnt = 0, isTie = false;
+            for (const [id, cnt] of Object.entries(votes)) {
+                if (cnt > topCnt) { topCnt = cnt; topId = id; isTie = false; }
+                else if (cnt === topCnt) isTie = true;
+            }
+            document.getElementById('meetingModal').classList.add('hidden');
+            showEjectResult(isTie ? 'skip' : topId);
+        }
+        document.getElementById('btnSkipVote').addEventListener('click', () => submitVote('skip'));
+
+        function showEjectResult(id) {
+            gameState = 'eject';
+            const av = document.getElementById('ejectAvatar');
+            const tx = document.getElementById('ejectText');
+            const sb = document.getElementById('ejectSubText');
+            if (id === 'skip') {
+                av.style.display = 'none';
+                tx.textContent = '誰も追放されませんでした（スキップ）';
+                sb.textContent = '調査を続行しよう…';
+                sb.className = 'text-lg font-bold text-slate-300 mb-8';
+            } else {
+                const target = characters.find(c => c.id === id);
+                target.alive = false;
+                av.style.display = 'block';
+                av.style.background = target.color;
+                tx.textContent = `${target.name} は追放された…`;
+                sb.textContent = target.isImposter ? `${target.name} は インポスター だった！` : `${target.name} は インポスター ではなかった…`;
+                sb.className = `text-lg font-bold mb-8 ${target.isImposter ? 'text-emerald-300' : 'text-rose-300'}`;
+            }
+            document.getElementById('ejectModal').classList.remove('hidden');
+            updateAliveLabel();
+        }
+
+        document.getElementById('btnContinueAfterEject').addEventListener('click', async () => {
+            document.getElementById('ejectModal').classList.add('hidden');
+            if (checkWinCondition()) return;
+            bodies = [];
+            killCooldown = 10;
+            emergencyCooldown = 8;
+            characters.forEach((c, idx) => {
+                if (!c.alive) return;
+                const ang = (idx / characters.length) * Math.PI * 2;
+                c.x = EMERGENCY_BTN.x + Math.cos(ang) * 95;
+                c.y = EMERGENCY_BTN.y + Math.sin(ang) * 95;
+                c.targetX = null;
+                c.targetY = null;
+                c.stuckTimer = 0;
+            });
+            if (isOnlineMode && isHost && roomCode) {
+                try { await updateDoc(roomDocRef(roomCode), { status: 'playing', bodies: [] }); } catch (e) {}
+            }
+            gameState = 'playing';
+        });
+
+        // 擬似スティック＆キーボード入力
+        let stickPointerId = null;
+        const maxStickDist = 42;
+        function updateStick(cx, cy) {
+            const rect = joystickZone.getBoundingClientRect();
+            let dx = cx - (rect.left + rect.width / 2);
+            let dy = cy - (rect.top + rect.height / 2);
+            const d = Math.hypot(dx, dy);
+            if (d > maxStickDist) { dx = (dx / d) * maxStickDist; dy = (dy / d) * maxStickDist; }
+            joystickKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+            joystickVec.x = dx / maxStickDist;
+            joystickVec.y = dy / maxStickDist;
+        }
+        function resetStick() { stickPointerId = null; joystickKnob.style.transform = 'translate(0px, 0px)'; joystickVec.x = 0; joystickVec.y = 0; }
+        joystickZone.addEventListener('pointerdown', (e) => { e.preventDefault(); stickPointerId = e.pointerId; joystickZone.setPointerCapture(e.pointerId); updateStick(e.clientX, e.clientY); });
+        joystickZone.addEventListener('pointermove', (e) => { if (stickPointerId !== e.pointerId) return; e.preventDefault(); updateStick(e.clientX, e.clientY); });
+        joystickZone.addEventListener('pointerup', resetStick);
+        joystickZone.addEventListener('pointercancel', resetStick);
+
+        window.addEventListener('keydown', (e) => {
+            const k = e.key.toLowerCase();
+            keys[k] = true;
+            if (gameState === 'playing') {
+                if (k === 'e' && !btnUse.disabled) btnUse.click();
+                if (k === 'r' && !btnReport.disabled) btnReport.click();
+                if (k === ' ' && !btnKnockout.disabled) btnKnockout.click();
+                if (k === 'm') document.getElementById('btnMapToggle').click();
+            }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+        // アクションボタン処理
+        btnUse.addEventListener('click', () => {
+            if (gameState !== 'playing') return;
+            const p = getMe();
+            if (!p) return;
+            if (reactorMeltdown && dist(p.x, p.y, CONSOLES.reactor.x, CONSOLES.reactor.y) < 85) { fixReactorMeltdown(); return; }
+            if (lightsOut && dist(p.x, p.y, CONSOLES.breaker.x, CONSOLES.breaker.y) < 80) { fixLightsOut(); return; }
+            if (dist(p.x, p.y, EMERGENCY_BTN.x, EMERGENCY_BTN.y) < 80 && emergencyCooldown <= 0) { startMeeting(false, p.name, '食堂'); return; }
+            if (dist(p.x, p.y, CONSOLES.admin.x, CONSOLES.admin.y) < 80) { gameState = 'admin'; document.getElementById('adminModal').classList.remove('hidden'); drawAdminMap(); return; }
+            if (dist(p.x, p.y, CONSOLES.camera.x, CONSOLES.camera.y) < 80) { gameState = 'camera'; document.getElementById('cameraModal').classList.remove('hidden'); return; }
+            if (p.isImposter) {
+                const nearVent = VENTS.find(v => dist(p.x, p.y, v.x, v.y) < 64);
+                if (nearVent) {
+                    const dest = VENTS.find(v => v.id === nearVent.link);
+                    spawnSmoke(p.x, p.y, '#94a3b8'); p.x = dest.x; p.y = dest.y; spawnSmoke(p.x, p.y, '#94a3b8');
+                    playTone(260, 'triangle', 0.14); showToast(`ベントで「${dest.room}」へ移動`); return;
+                }
+            }
+            if (!p.isImposter) {
+                const nearTask = tasks.find(t => !t.done && dist(p.x, p.y, t.x, t.y) < 75);
+                if (nearTask) {
+                    if (nearTask.type === 'scan') {
+                        p.scanningTimer = 3.2;
+                        playTone(520, 'sine', 0.25);
+                        showToast('医療室スキャン開始！緑のリングでクルーを証明中…', 2800);
+                        setTimeout(() => {
+                            if (!nearTask.done) {
+                                nearTask.done = true;
+                                showToast('「医療室スキャン」完了！');
+                                updateTaskBar();
+                            }
+                        }, 3000);
+                    } else {
+                        openTaskModal(nearTask);
+                    }
+                }
+            }
+        });
+
+        btnReport.addEventListener('click', () => {
+            if (gameState !== 'playing') return;
+            const p = getMe();
+            if (!p) return;
+            const nearBody = bodies.find(b => dist(p.x, p.y, b.x, b.y) < 95);
+            if (nearBody) startMeeting(true, p.name, nearBody.room);
+        });
+
+        btnKnockout.addEventListener('click', async () => {
+            if (gameState !== 'playing') return;
+            const p = getMe();
+            if (!p || !p.isImposter || killCooldown > 0) return;
+            const target = characters.find(c => c.alive && c.id !== p.id && dist(p.x, p.y, c.x, c.y) < 78);
+            if (!target) return;
+            target.alive = false;
+            const body = { x: target.x, y: target.y, color: target.color, name: target.name, room: getRoomName(target.x, target.y) };
+            bodies.push(body);
+            spawnSmoke(target.x, target.y, target.color);
+            playTone(180, 'sawtooth', 0.18);
+            killCooldown = 14;
+            if (isOnlineMode && roomCode) {
+                try {
+                    await updateDoc(roomDocRef(roomCode), {
+                        [`players.${target.id}.alive`]: false,
+                        bodies
+                    });
+                } catch (e) {}
+            }
+            updateAliveLabel();
+            checkWinCondition();
+        });
+
+        btnSabotage.addEventListener('click', () => {
+            if (gameState !== 'playing' || sabotageCooldown > 0 || lightsOut) return;
+            triggerLightsOut();
+            sabotageCooldown = 25;
+        });
+
+        btnReactor.addEventListener('click', () => {
+            if (gameState !== 'playing' || sabotageCooldown > 0 || reactorMeltdown) return;
+            triggerReactorMeltdown();
+            sabotageCooldown = 30;
+        });
+
+        btnDoorLock.addEventListener('click', () => {
+            if (gameState !== 'playing' || doorLockCooldown > 0) return;
+            triggerDoorLock();
+        });
+
+        document.getElementById('btnSoundToggle').addEventListener('click', (e) => {
+            soundEnabled = !soundEnabled;
+            e.target.textContent = soundEnabled ? '🔊 音ON' : '🔇 音OFF';
+        });
+        document.getElementById('btnStickToggle').addEventListener('click', () => {
+            showJoystick = !showJoystick;
+            if (showJoystick && gameState === 'playing') joystickZone.classList.remove('hidden');
+            else joystickZone.classList.add('hidden');
+        });
+        document.getElementById('btnMapToggle').addEventListener('click', () => {
+            mapExpanded = !mapExpanded;
+            minimapCanvas.width = mapExpanded ? 320 : 180;
+            minimapCanvas.height = mapExpanded ? 213 : 120;
+        });
+        document.getElementById('btnRetry').addEventListener('click', () => {
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            isOnlineMode = false;
+            document.getElementById('endScreen').classList.add('hidden');
+            document.getElementById('titleScreen').classList.remove('hidden');
+        });
+
+        // AIボット経路・行動更新
+        function chooseNextBotTarget(ai) {
+            if (!ai.isImposter) {
+                const openTasks = tasks.filter(t => !t.done);
+                if (openTasks.length > 0 && Math.random() < 0.75) {
+                    const chosen = openTasks[Math.floor(Math.random() * openTasks.length)];
+                    ai.currentTaskId = chosen.id;
+                    ai.targetX = chosen.x;
+                    ai.targetY = chosen.y;
+                    return;
+                }
+            }
+            ai.currentTaskId = null;
+            const wp = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)];
+            ai.targetX = wp.x + (Math.random() * 40 - 20);
+            ai.targetY = wp.y + (Math.random() * 40 - 20);
+        }
+
+        function updateBotAI(ai, dt) {
+            if (!ai.isBot || !ai.alive) return;
+            const rName = getRoomName(ai.x, ai.y);
+            if (rName !== '通路') ai.lastRoom = rName;
+
+            if (!ai.isImposter && !isOnlineMode) {
+                const foundBody = bodies.find(b => dist(ai.x, ai.y, b.x, b.y) < 85);
+                if (foundBody && Math.random() < 0.04) {
+                    startMeeting(true, ai.name, foundBody.room);
+                    return;
+                }
+            }
+
+            if (ai.isImposter && !isOnlineMode) {
+                if (!lightsOut && !reactorMeltdown && sabotageCooldown <= 0 && Math.random() < 0.008) {
+                    triggerLightsOut();
+                    sabotageCooldown = 26;
+                }
+                if (killCooldown <= 0) {
+                    const victim = characters.find(v => v.alive && v.id !== ai.id && dist(ai.x, ai.y, v.x, v.y) < 54);
+                    if (victim) {
+                        const witnesses = characters.filter(w => w.alive && w.id !== ai.id && w.id !== victim.id && dist(victim.x, victim.y, w.x, w.y) < 220);
+                        if (witnesses.length === 0) {
+                            victim.alive = false;
+                            bodies.push({ x: victim.x, y: victim.y, color: victim.color, name: victim.name, room: getRoomName(victim.x, victim.y) });
+                            spawnSmoke(victim.x, victim.y, victim.color);
+                            killCooldown = 14;
+                            updateAliveLabel();
+                            checkWinCondition();
+                            return;
+                        }
+                    }
+                }
+            }
+
+            if (ai.taskWorkTimer > 0) {
+                ai.taskWorkTimer -= dt;
+                ai.walkAnim = 0;
+                if (ai.taskWorkTimer <= 0 && ai.currentTaskId) {
+                    const t = tasks.find(tk => tk.id === ai.currentTaskId);
+                    if (t && !t.done && !isOnlineMode) {
+                        t.done = true;
+                        updateTaskBar();
+                    }
+                    ai.currentTaskId = null;
+                    ai.targetX = null;
+                    ai.targetY = null;
+                }
+                return;
+            }
+
+            if (ai.waitTimer > 0) {
+                ai.waitTimer -= dt;
+                ai.walkAnim = 0;
+                return;
+            }
+
+            if (ai.targetX === null || ai.targetY === null || dist(ai.x, ai.y, ai.targetX, ai.targetY) < 26) {
+                if (ai.currentTaskId) {
+                    const t = tasks.find(tk => tk.id === ai.currentTaskId);
+                    if (t && !t.done && dist(ai.x, ai.y, t.x, t.y) < 42) {
+                        ai.taskWorkTimer = 1.6;
+                        return;
+                    }
+                }
+                chooseNextBotTarget(ai);
+                ai.waitTimer = 0.25 + Math.random() * 0.6;
+                ai.stuckTimer = 0;
+                ai.lastCheckX = ai.x;
+                ai.lastCheckY = ai.y;
+            }
+
+            const adx = ai.targetX - ai.x;
+            const ady = ai.targetY - ai.y;
+            const adist = Math.hypot(adx, ady);
+            if (adist > 1) {
+                const spd = ai.isImposter ? 155 : 138;
+                const vx = (adx / adist) * spd * dt;
+                const vy = (ady / adist) * spd * dt;
+                const canX = isWalkable(ai.x + vx, ai.y, 12);
+                const canY = isWalkable(ai.x, ai.y + vy, 12);
+
+                if (canX) ai.x += vx;
+                if (canY) ai.y += vy;
+
+                if (!canX && canY) ai.y += (ady >= 0 ? 1 : -1) * spd * 0.6 * dt;
+                if (!canY && canX) ai.x += (adx >= 0 ? 1 : -1) * spd * 0.6 * dt;
+
+                if (Math.abs(adx) > 0.05) ai.facing = adx > 0 ? 1 : -1;
+                ai.walkAnim += dt * 10;
+
+                ai.stuckTimer += dt;
+                if (ai.stuckTimer >= 1.2) {
+                    if (dist(ai.x, ai.y, ai.lastCheckX, ai.lastCheckY) < 30) {
+                        const fallbackWp = WAYPOINTS[Math.floor(Math.random() * WAYPOINTS.length)];
+                        ai.currentTaskId = null;
+                        ai.targetX = fallbackWp.x;
+                        ai.targetY = fallbackWp.y;
+                    }
+                    ai.stuckTimer = 0;
+                    ai.lastCheckX = ai.x;
+                    ai.lastCheckY = ai.y;
+                }
+            }
+        }
+
+        // フレーム更新
+        function update(dt) {
+            if (gameState === 'admin') { drawAdminMap(); return; }
+            if (gameState === 'camera') { drawCameraFeed(); return; }
+            if (gameState !== 'playing') return;
+
+            if (killCooldown > 0) killCooldown -= dt;
+            if (emergencyCooldown > 0) emergencyCooldown -= dt;
+            if (sabotageCooldown > 0) sabotageCooldown -= dt;
+            if (doorLockCooldown > 0) doorLockCooldown -= dt;
+
+            DOORS.forEach(d => {
+                if (d.closed) {
+                    d.timer -= dt;
+                    if (d.timer <= 0) d.closed = false;
+                }
+            });
+
+            if (reactorMeltdown) {
+                reactorTimer -= dt;
+                document.getElementById('reactorTimerLabel').textContent = Math.ceil(Math.max(0, reactorTimer));
+                if (reactorTimer <= 0) {
+                    const me = getMe();
+                    endGame(me && me.isImposter, 'リアクター溶融が発生しました！');
+                    return;
+                }
+            }
+
+            const p = getMe();
+            if (!p) return;
+            if (p.scanningTimer > 0) p.scanningTimer -= dt;
+            if (p.isImposter) {
+                document.getElementById('killCooldownLabel').textContent = `クール: ${Math.ceil(Math.max(0, killCooldown))}s`;
+                btnDoorLock.disabled = doorLockCooldown > 0;
+                btnReactor.disabled = reactorMeltdown || sabotageCooldown > 0;
+            }
+
+            let dx = joystickVec.x, dy = joystickVec.y;
+            if (keys['w'] || keys['arrowup']) dy -= 1;
+            if (keys['s'] || keys['arrowdown']) dy += 1;
+            if (keys['a'] || keys['arrowleft']) dx -= 1;
+            if (keys['d'] || keys['arrowright']) dx += 1;
+
+            if (Math.hypot(dx, dy) > 0.08) {
+                const len = Math.max(1, Math.hypot(dx, dy));
+                const nx = p.x + (dx / len) * 245 * dt;
+                const ny = p.y + (dy / len) * 245 * dt;
+                if (isWalkable(nx, p.y)) p.x = nx;
+                if (isWalkable(p.x, ny)) p.y = ny;
+                if (Math.abs(dx) > 0.05) p.facing = dx > 0 ? 1 : -1;
+                p.walkAnim += dt * 13;
+            } else {
+                p.walkAnim = 0;
+            }
+
+            const now = performance.now();
+            if (isOnlineMode && roomCode && now - lastSyncTime > 120) {
+                lastSyncTime = now;
+                updateDoc(roomDocRef(roomCode), {
+                    [`players.${myUid}.x`]: Math.round(p.x),
+                    [`players.${myUid}.y`]: Math.round(p.y),
+                    [`players.${myUid}.facing`]: p.facing
+                }).catch(() => {});
+            }
+
+            const pRoom = getRoomName(p.x, p.y);
+            if (pRoom !== '通路') p.lastRoom = pRoom;
+            document.getElementById('currentRoomLabel').textContent = pRoom;
+
+            let label = '使う', icon = '⚙', enabled = false;
+            if (reactorMeltdown && dist(p.x, p.y, CONSOLES.reactor.x, CONSOLES.reactor.y) < 85) { label = '炉心解除'; icon = '☢️'; enabled = true; }
+            else if (lightsOut && dist(p.x, p.y, CONSOLES.breaker.x, CONSOLES.breaker.y) < 80) { label = '復旧'; icon = '⚡'; enabled = true; }
+            else if (dist(p.x, p.y, EMERGENCY_BTN.x, EMERGENCY_BTN.y) < 80 && emergencyCooldown <= 0) { label = '会議'; icon = '🚨'; enabled = true; }
+            else if (dist(p.x, p.y, CONSOLES.admin.x, CONSOLES.admin.y) < 80) { label = 'アドミン'; icon = '🗺'; enabled = true; }
+            else if (dist(p.x, p.y, CONSOLES.camera.x, CONSOLES.camera.y) < 80) { label = 'カメラ'; icon = '📹'; enabled = true; }
+            else if (p.isImposter && VENTS.find(v => dist(p.x, p.y, v.x, v.y) < 64)) { label = 'ベント'; icon = '🌀'; enabled = true; }
+            else if (!p.isImposter) {
+                const nt = tasks.find(t => !t.done && dist(p.x, p.y, t.x, t.y) < 75);
+                if (nt) {
+                    label = nt.type === 'scan' ? 'スキャン' : 'タスク';
+                    icon = nt.type === 'scan' ? '🩺' : '⚙';
+                    enabled = true;
+                }
+            }
+
+            btnUse.disabled = !enabled; useLabel.textContent = label; useIcon.textContent = icon;
+            btnUse.classList.toggle('pulse-active', enabled);
+
+            const nearBody = bodies.find(b => dist(p.x, p.y, b.x, b.y) < 95);
+            btnReport.disabled = !nearBody;
+            btnReport.classList.toggle('pulse-active', Boolean(nearBody));
+
+            if (p.isImposter) {
+                const nearVictim = characters.find(c => c.alive && c.id !== p.id && dist(p.x, p.y, c.x, c.y) < 78);
+                btnKnockout.disabled = !(nearVictim && killCooldown <= 0);
+                btnSabotage.disabled = lightsOut || sabotageCooldown > 0;
+            }
+
+            if (!isOnlineMode || isHost) {
+                characters.forEach(ai => updateBotAI(ai, dt));
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const pt = particles[i]; pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.life -= dt;
+                if (pt.life <= 0) particles.splice(i, 1);
+            }
+            camera.x += (p.x - camera.x) * 0.14;
+            camera.y += (p.y - camera.y) * 0.14;
+        }
+
+        // 本格宇宙船ワールド・小道具・キャラクター（足付き歩きアニメ）・ミニマップ描画
+        function drawWorldBase(targetCtx) {
+            const tNow = performance.now();
+
+            STARS.forEach(s => {
+                targetCtx.fillStyle = `rgba(255,255,255,${s.a})`;
+                targetCtx.beginPath();
+                targetCtx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                targetCtx.fill();
+            });
+
+            const planetGrad = targetCtx.createRadialGradient(2900, 320, 40, 2900, 320, 240);
+            planetGrad.addColorStop(0, '#38bdf8');
+            planetGrad.addColorStop(0.6, '#1e3a8a');
+            planetGrad.addColorStop(1, 'rgba(9,12,24,0)');
+            targetCtx.fillStyle = planetGrad;
+            targetCtx.beginPath();
+            targetCtx.arc(2900, 320, 240, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            const flamePulse = Math.sin(tNow / 60) * 18;
+            const drawThrusterFlame = (fx, fy, fw, fh) => {
+                const fg = targetCtx.createLinearGradient(fx, fy, fx - fw - flamePulse, fy);
+                fg.addColorStop(0, '#e0f2fe');
+                fg.addColorStop(0.3, '#38bdf8');
+                fg.addColorStop(1, 'rgba(37, 99, 235, 0)');
+                targetCtx.fillStyle = fg;
+                targetCtx.beginPath();
+                targetCtx.moveTo(fx, fy - fh / 2);
+                targetCtx.lineTo(fx - fw - flamePulse, fy);
+                targetCtx.lineTo(fx, fy + fh / 2);
+                targetCtx.closePath();
+                targetCtx.fill();
+            };
+            drawThrusterFlame(180, 920, 170, 90);
+            drawThrusterFlame(180, 1260, 170, 90);
+
+            targetCtx.fillStyle = '#111827';
+            targetCtx.strokeStyle = '#38bdf8';
+            targetCtx.lineWidth = 6;
+            targetCtx.beginPath();
+            targetCtx.roundRect(140, 220, 2960, 1820, 180);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            CORRIDORS.forEach(c => {
+                targetCtx.fillStyle = '#1e293b';
+                targetCtx.fillRect(c.x, c.y, c.w, c.h);
+                targetCtx.strokeStyle = '#64748b';
+                targetCtx.lineWidth = 4;
+                targetCtx.strokeRect(c.x, c.y, c.w, c.h);
+                targetCtx.strokeStyle = 'rgba(148,163,184,0.12)';
+                targetCtx.lineWidth = 2;
+                for (let gx = c.x + 24; gx < c.x + c.w; gx += 32) {
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(gx, c.y);
+                    targetCtx.lineTo(gx, c.y + c.h);
+                    targetCtx.stroke();
+                }
+            });
+
+            ROOMS.forEach(r => {
+                targetCtx.fillStyle = r.floor;
+                targetCtx.strokeStyle = '#94a3b8';
+                targetCtx.lineWidth = 8;
+                targetCtx.beginPath();
+                targetCtx.roundRect(r.x, r.y, r.w, r.h, 22);
+                targetCtx.fill();
+                targetCtx.stroke();
+
+                targetCtx.fillStyle = 'rgba(250, 204, 21, 0.2)';
+                targetCtx.fillRect(r.x + 16, r.y + r.h - 22, 60, 8);
+
+                targetCtx.fillStyle = 'rgba(255,255,255,0.22)';
+                targetCtx.font = '900 28px "M PLUS Rounded 1c", sans-serif';
+                targetCtx.textAlign = 'center';
+                targetCtx.fillText(r.name, r.x + r.w / 2, r.y + 48);
+            });
+
+            targetCtx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+            targetCtx.strokeStyle = '#7dd3fc';
+            targetCtx.lineWidth = 5;
+            targetCtx.beginPath();
+            targetCtx.arc(3060, 950, 120, -Math.PI / 2.2, Math.PI / 2.2);
+            targetCtx.stroke();
+
+            const rPulse = Math.sin(tNow / 200) * 8;
+            const rGrad = targetCtx.createRadialGradient(290, 1090, 15, 290, 1090, 85 + rPulse);
+            rGrad.addColorStop(0, reactorMeltdown ? '#fca5a5' : '#e9d5ff');
+            rGrad.addColorStop(0.5, reactorMeltdown ? '#ef4444' : '#a855f7');
+            rGrad.addColorStop(1, 'rgba(168,85,247,0)');
+            targetCtx.fillStyle = rGrad;
+            targetCtx.beginPath();
+            targetCtx.arc(290, 1090, 85 + rPulse, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.fillStyle = '#064e3b';
+            targetCtx.strokeStyle = '#34d399';
+            targetCtx.lineWidth = 4;
+            targetCtx.beginPath();
+            targetCtx.arc(CONSOLES.scanPad.x, CONSOLES.scanPad.y, 42, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            DOORS.forEach(d => {
+                if (!d.closed) {
+                    targetCtx.strokeStyle = 'rgba(56,189,248,0.45)';
+                    targetCtx.lineWidth = 3;
+                    targetCtx.strokeRect(d.x, d.y, d.w, d.h);
+                } else {
+                    targetCtx.fillStyle = '#475569';
+                    targetCtx.strokeStyle = '#f43f5e';
+                    targetCtx.lineWidth = 4;
+                    targetCtx.fillRect(d.x, d.y, d.w, d.h);
+                    targetCtx.strokeRect(d.x, d.y, d.w, d.h);
+                }
+            });
+
+            VENTS.forEach(v => {
+                targetCtx.fillStyle = '#0f172a';
+                targetCtx.strokeStyle = '#64748b';
+                targetCtx.lineWidth = 3;
+                targetCtx.beginPath();
+                targetCtx.roundRect(v.x - 18, v.y - 12, 36, 24, 5);
+                targetCtx.fill();
+                targetCtx.stroke();
+            });
+
+            targetCtx.fillStyle = '#1e293b';
+            targetCtx.beginPath();
+            targetCtx.arc(EMERGENCY_BTN.x, EMERGENCY_BTN.y, EMERGENCY_BTN.radius + 14, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.fillStyle = emergencyCooldown <= 0 ? '#ef4444' : '#7f1d1d';
+            targetCtx.strokeStyle = '#fca5a5';
+            targetCtx.lineWidth = 4;
+            targetCtx.beginPath();
+            targetCtx.arc(EMERGENCY_BTN.x, EMERGENCY_BTN.y, EMERGENCY_BTN.radius, 0, Math.PI * 2);
+            targetCtx.fill();
+            targetCtx.stroke();
+            targetCtx.fillStyle = '#fff';
+            targetCtx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+            targetCtx.textAlign = 'center';
+            targetCtx.fillText('緊急会議', EMERGENCY_BTN.x, EMERGENCY_BTN.y + 4);
+
+            const drawConsole = (obj, color) => {
+                targetCtx.fillStyle = color;
+                targetCtx.strokeStyle = '#fff';
+                targetCtx.lineWidth = 3;
+                targetCtx.beginPath();
+                targetCtx.roundRect(obj.x - 28, obj.y - 18, 56, 36, 8);
+                targetCtx.fill();
+                targetCtx.stroke();
+                targetCtx.fillStyle = '#fff';
+                targetCtx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+                targetCtx.textAlign = 'center';
+                targetCtx.fillText(obj.label, obj.x, obj.y + 4);
+            };
+            drawConsole(CONSOLES.admin, '#059669');
+            drawConsole(CONSOLES.camera, '#0891b2');
+            drawConsole(CONSOLES.breaker, lightsOut ? '#e11d48' : '#b45309');
+            drawConsole(CONSOLES.reactor, reactorMeltdown ? '#ef4444' : '#7e22ce');
+
+            const pulse = Math.sin(tNow / 220) * 4;
+            tasks.forEach(t => {
+                if (t.done) return;
+                targetCtx.fillStyle = 'rgba(250, 204, 21, 0.28)';
+                targetCtx.beginPath();
+                targetCtx.arc(t.x, t.y, 24 + pulse, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.fillStyle = '#facc15';
+                targetCtx.strokeStyle = '#713f12';
+                targetCtx.lineWidth = 3;
+                targetCtx.beginPath();
+                targetCtx.arc(t.x, t.y, 12, 0, Math.PI * 2);
+                targetCtx.fill();
+                targetCtx.stroke();
+            });
+        }
+
+        // キャラクター描画（2本の足＋歩きスイングアニメーション＋バックパック＋光沢バイザー）
+        function drawCharacter(targetCtx, c) {
+            const isMoving = c.walkAnim > 0.01;
+            const swing = isMoving ? Math.sin(c.walkAnim) * 7 : 0;
+            const bob = isMoving ? Math.abs(Math.sin(c.walkAnim)) * 3.5 : 0;
+
+            targetCtx.save();
+            targetCtx.translate(c.x, c.y);
+
+            targetCtx.fillStyle = 'rgba(0,0,0,0.4)';
+            targetCtx.beginPath();
+            targetCtx.ellipse(0, 24, 18, 7, 0, 0, Math.PI * 2);
+            targetCtx.fill();
+
+            targetCtx.translate(0, -bob);
+            targetCtx.scale(c.facing, 1);
+
+            targetCtx.fillStyle = c.color;
+            targetCtx.strokeStyle = '#0f172a';
+            targetCtx.lineWidth = 3;
+
+            targetCtx.beginPath();
+            targetCtx.roundRect(-10 - swing * 0.8, 12, 10, 14, 5);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.roundRect(1 + swing * 0.8, 12, 10, 14, 5);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.roundRect(-21, -8, 11, 22, 5);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.beginPath();
+            targetCtx.roundRect(-13, -18, 26, 34, 12);
+            targetCtx.fill();
+            targetCtx.stroke();
+
+            targetCtx.fillStyle = c.visor || '#e0f2fe';
+            targetCtx.beginPath();
+            targetCtx.roundRect(-2, -11, 17, 12, 6);
+            targetCtx.fill();
+            targetCtx.stroke();
+            targetCtx.fillStyle = 'rgba(255,255,255,0.75)';
+            targetCtx.beginPath();
+            targetCtx.roundRect(4, -9, 7, 3, 2);
+            targetCtx.fill();
+
+            targetCtx.restore();
+
+            if (c.scanningTimer > 0) {
+                const scanY = Math.sin(performance.now() / 180) * 20;
+                targetCtx.strokeStyle = '#34d399';
+                targetCtx.lineWidth = 4;
+                targetCtx.beginPath();
+                targetCtx.ellipse(c.x, c.y + scanY, 26, 8, 0, 0, Math.PI * 2);
+                targetCtx.stroke();
+            }
+
+            targetCtx.fillStyle = 'rgba(15,23,42,0.82)';
+            targetCtx.beginPath();
+            targetCtx.roundRect(c.x - 32, c.y - 48, 64, 18, 6);
+            targetCtx.fill();
+            targetCtx.fillStyle = '#fff';
+            targetCtx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+            targetCtx.textAlign = 'center';
+            targetCtx.fillText(c.name, c.x, c.y - 35);
+        }
+
+        function drawBody(targetCtx, b) {
+            targetCtx.save(); targetCtx.translate(b.x, b.y);
+            targetCtx.fillStyle = 'rgba(0,0,0,0.35)'; targetCtx.beginPath(); targetCtx.ellipse(0, 8, 22, 10, 0, 0, Math.PI * 2); targetCtx.fill();
+            targetCtx.fillStyle = b.color; targetCtx.strokeStyle = '#0f172a'; targetCtx.lineWidth = 3;
+            targetCtx.beginPath(); targetCtx.roundRect(-16, -6, 32, 18, 8); targetCtx.fill(); targetCtx.stroke();
+            targetCtx.fillStyle = '#fde047'; targetCtx.font = 'bold 14px sans-serif'; targetCtx.textAlign = 'center';
+            targetCtx.fillText('★', -10, -10); targetCtx.fillText('★', 10, -6);
+            targetCtx.restore();
+        }
+
+        function drawMinimap() {
+            const mw = minimapCanvas.width, mh = minimapCanvas.height, sx = mw / WORLD_W, sy = mh / WORLD_H;
+            mCtx.fillStyle = '#0f172a'; mCtx.fillRect(0, 0, mw, mh);
+            mCtx.fillStyle = '#334155'; CORRIDORS.forEach(c => mCtx.fillRect(c.x * sx, c.y * sy, c.w * sx, c.h * sy));
+            ROOMS.forEach(r => {
+                mCtx.fillStyle = r.floor; mCtx.fillRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+                mCtx.strokeStyle = '#94a3b8'; mCtx.lineWidth = 1; mCtx.strokeRect(r.x * sx, r.y * sy, r.w * sx, r.h * sy);
+                if (mapExpanded) {
+                    mCtx.fillStyle = '#e2e8f0'; mCtx.font = 'bold 9px "M PLUS Rounded 1c", sans-serif'; mCtx.textAlign = 'center';
+                    mCtx.fillText(r.name, (r.x + r.w / 2) * sx, (r.y + r.h / 2 + 4) * sy);
+                }
+            });
+            if (lightsOut) { mCtx.fillStyle = '#f43f5e'; mCtx.beginPath(); mCtx.arc(CONSOLES.breaker.x * sx, CONSOLES.breaker.y * sy, mapExpanded ? 6 : 4, 0, Math.PI * 2); mCtx.fill(); }
+            if (reactorMeltdown) { mCtx.fillStyle = '#ef4444'; mCtx.beginPath(); mCtx.arc(CONSOLES.reactor.x * sx, CONSOLES.reactor.y * sy, mapExpanded ? 7 : 5, 0, Math.PI * 2); mCtx.fill(); }
+            tasks.forEach(t => { if (t.done) return; mCtx.fillStyle = '#facc15'; mCtx.beginPath(); mCtx.arc(t.x * sx, t.y * sy, mapExpanded ? 4 : 2.5, 0, Math.PI * 2); mCtx.fill(); });
+            const p = getMe();
+            if (p) { mCtx.fillStyle = '#38bdf8'; mCtx.beginPath(); mCtx.arc(p.x * sx, p.y * sy, mapExpanded ? 5.5 : 4, 0, Math.PI * 2); mCtx.fill(); }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#090c18';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(canvas.width / 2 - camera.x, canvas.height / 2 - camera.y);
+            drawWorldBase(ctx);
+            bodies.forEach(b => drawBody(ctx, b));
+            characters.filter(c => c.alive).sort((a, b) => a.y - b.y).forEach(c => drawCharacter(ctx, c));
+            particles.forEach(pt => { ctx.globalAlpha = Math.max(0, pt.life); ctx.fillStyle = pt.color; ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill(); });
+            ctx.globalAlpha = 1;
+            ctx.restore();
+
+            if (gameState !== 'title') {
+                const p = getMe();
+                const isDark = lightsOut && p && !p.isImposter;
+                const grad = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, isDark ? 65 : 150, canvas.width / 2, canvas.height / 2, isDark ? 210 : Math.max(canvas.width, canvas.height) * 0.6);
+                grad.addColorStop(0, 'rgba(0,0,0,0)');
+                grad.addColorStop(1, isDark ? 'rgba(2,6,23,0.95)' : 'rgba(2,6,23,0.58)');
+                ctx.fillStyle = grad; ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                if (reactorMeltdown) {
+                    const redAlpha = Math.abs(Math.sin(performance.now() / 280)) * 0.28;
+                    ctx.fillStyle = `rgba(239, 68, 68, ${redAlpha})`;
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                }
+                drawMinimap();
+            }
+        }
+
+        function gameLoop(ts) {
+            const dt = Math.min((ts - lastTime) / 1000 || 0.016, 0.05);
+            lastTime = ts;
+            update(dt);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
