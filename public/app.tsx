@@ -476,6 +476,16 @@ const GAME_CATALOG = [
     preview: '/games/neon-snake-battle.html?v=20261221-7',
   },
   {
+    id: 'star-imposter',
+    title: '宇宙人狼 DX：スター・インポスター',
+    subtitle: 'STAR IMPOSTER DX',
+    genre: 'オンライン人狼',
+    description: 'Nova利用者と最大7人で遊べる宇宙船人狼。部屋コードで集合し、クルーとインポスターに分かれて推理するオンライン対戦。',
+    status: 'available',
+    path: '/games/star-imposter.html?v=20261224-1',
+    preview: '/games/star-imposter.html?v=20261224-1',
+  },
+  {
     id: 'rhythm-game',
     title: '音ゲー',
     subtitle: 'RHYTHM GAME',
