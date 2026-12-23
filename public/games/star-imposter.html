@@ -1,0 +1,1000 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>宇宙人狼 DX：スター・インポスター</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@500;700;900&display=swap" rel="stylesheet">
+    <style>
+        /* グローバルリセットとタッチ操作保護 */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body {
+            font-family: 'M PLUS Rounded 1c', sans-serif;
+            background-color: #090c18;
+            color: #f8fafc;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            width: 100vw;
+            height: 100vh;
+            touch-action: none;
+        }
+        input, textarea {
+            user-select: text;
+            -webkit-user-select: text;
+        }
+        canvas {
+            display: block;
+        }
+        /* ゲームボタンの立体感と押下アニメーション */
+        .game-btn {
+            transition: transform 0.1s, box-shadow 0.1s, filter 0.15s;
+            box-shadow: 0 4px 0 rgba(0, 0, 0, 0.55);
+            cursor: pointer;
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+        }
+        .game-btn:disabled {
+            opacity: 0.35;
+            filter: grayscale(0.85);
+            cursor: not-allowed;
+        }
+        .chat-scroll::-webkit-scrollbar {
+            width: 6px;
+        }
+        .chat-scroll::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+            border-radius: 4px;
+        }
+        .chat-scroll::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.5);
+            border-radius: 4px;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75); }
+            70% { transform: scale(1.03); box-shadow: 0 0 0 12px rgba(250, 204, 21, 0); }
+            100% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(250, 204, 21, 0); }
+        }
+        .pulse-active {
+            animation: pulse-ring 1.4s infinite;
+        }
+        @keyframes slide-bar {
+            0% { left: 2%; }
+            50% { left: 86%; }
+            100% { left: 2%; }
+        }
+        .gauge-cursor {
+            animation: slide-bar 1.25s ease-in-out infinite;
+        }
+        @keyframes alert-blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.35; }
+        }
+        .alert-blink {
+            animation: alert-blink 0.9s infinite;
+        }
+    </style>
+</head>
+<body class="relative w-full h-full overflow-hidden bg-[#090c18]">
+
+    <!-- メインゲーム描画キャンバス -->
+    <canvas id="gameCanvas" class="w-full h-full"></canvas>
+
+    <!-- 停電サボタージュ通知バナー -->
+    <div id="sabotageBanner" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 bg-rose-900/90 border-2 border-rose-400 text-rose-100 px-5 py-2 rounded-full font-black text-xs sm:text-sm shadow-2xl alert-blink pointer-events-none">
+        ⚠️ 停電発生中！電気室のブレーカーを復旧してください
+    </div>
+
+    <!-- リアクター溶融サボタージュ通知バナー -->
+    <div id="reactorBanner" class="hidden fixed top-32 left-1/2 -translate-x-1/2 z-30 bg-red-950/95 border-2 border-red-400 text-red-100 px-5 py-2 rounded-full font-black text-xs sm:text-sm shadow-2xl alert-blink pointer-events-none">
+        ☢️ リアクター異常！残り <span id="reactorTimerLabel">45</span>秒以内にリアクター室で解除！
+    </div>
+
+    <!-- 上部HUD（タスク進捗・現在地・ミニマップ） -->
+    <div id="hudTop" class="hidden fixed top-3 left-3 right-3 flex items-start justify-between pointer-events-none z-20 gap-2">
+        <div class="bg-slate-900/88 border-2 border-slate-600 rounded-2xl p-2.5 w-52 sm:w-64 shadow-xl backdrop-blur-sm">
+            <div class="flex justify-between items-center text-xs sm:text-sm font-bold mb-1">
+                <span class="text-emerald-300">タスク進捗</span>
+                <span id="taskPercent" class="text-white">0%</span>
+            </div>
+            <div class="w-full h-3 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                <div id="taskBarFill" class="h-full bg-gradient-to-r from-emerald-500 to-lime-400 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+            <div class="mt-1.5 flex items-center justify-between text-[11px] text-slate-300 font-bold">
+                <span>現在地: <strong id="currentRoomLabel" class="text-sky-300">食堂</strong></span>
+                <span id="aliveCountLabel">生存: 7人</span>
+            </div>
+            <div class="mt-1 flex items-center justify-between text-[10px]">
+                <span id="roleBadge" class="px-2 py-0.5 rounded-full bg-sky-900 text-sky-200 border border-sky-500 font-bold">クルー</span>
+                <span id="killCooldownLabel" class="hidden text-rose-300 font-bold">クール: 0s</span>
+                <span id="onlineRoomBadge" class="hidden px-1.5 py-0.5 rounded bg-indigo-900/80 text-indigo-200 border border-indigo-500 font-bold"></span>
+            </div>
+        </div>
+
+        <div class="flex flex-col items-end gap-2 pointer-events-auto">
+            <div class="flex gap-1.5">
+                <button id="btnSoundToggle" type="button" class="game-btn bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-500 text-[11px] sm:text-xs font-bold px-2.5 py-1.5 rounded-xl text-slate-100">
+                    🔊 音ON
+                </button>
+                <button id="btnStickToggle" type="button" class="game-btn bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-500 text-[11px] sm:text-xs font-bold px-2.5 py-1.5 rounded-xl text-slate-100">
+                    🕹 スティック
+                </button>
+                <button id="btnMapToggle" type="button" class="game-btn bg-slate-800/90 hover:bg-slate-700 border-2 border-slate-500 text-[11px] sm:text-xs font-bold px-2.5 py-1.5 rounded-xl text-slate-100">
+                    マップ (M)
+                </button>
+            </div>
+            <div id="minimapBox" class="bg-slate-900/88 border-2 border-slate-600 rounded-2xl p-1.5 shadow-xl backdrop-blur-sm">
+                <canvas id="minimapCanvas" width="180" height="120" class="rounded-lg"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- スマホ/iPad向け擬似スティック -->
+    <div id="joystickZone" class="hidden fixed bottom-6 left-6 z-20 w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-slate-900/55 border-2 border-slate-400/60 backdrop-blur-sm flex items-center justify-center shadow-2xl" style="touch-action: none;">
+        <div class="w-20 h-20 rounded-full border border-dashed border-slate-500/60 pointer-events-none"></div>
+        <div id="joystickKnob" class="absolute w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 border-4 border-sky-100 shadow-xl pointer-events-none" style="transform: translate(0px, 0px);"></div>
+    </div>
+
+    <!-- 右下アクションボタン群 -->
+    <div id="hudActions" class="hidden fixed bottom-5 right-5 z-20 flex flex-col items-end gap-2.5">
+        <div id="imposterActions" class="hidden flex gap-2">
+            <button id="btnDoorLock" type="button" class="game-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-amber-600 to-amber-800 border-4 border-amber-200 text-white font-black text-[10px] sm:text-xs flex flex-col items-center justify-center shadow-xl">
+                <span class="text-base leading-none">🔒</span>
+                <span>ドア</span>
+            </button>
+            <button id="btnReactor" type="button" class="game-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-red-600 to-red-900 border-4 border-red-200 text-white font-black text-[10px] sm:text-xs flex flex-col items-center justify-center shadow-xl">
+                <span class="text-base leading-none">☢️</span>
+                <span>炉心</span>
+            </button>
+            <button id="btnSabotage" type="button" class="game-btn w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-gradient-to-b from-fuchsia-600 to-purple-800 border-4 border-fuchsia-200 text-white font-black text-[10px] sm:text-xs flex flex-col items-center justify-center shadow-xl">
+                <span class="text-base leading-none">⚡</span>
+                <span>停電</span>
+            </button>
+            <button id="btnKnockout" type="button" disabled class="game-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full bg-gradient-to-b from-rose-500 to-red-700 border-4 border-rose-200 text-white font-black text-[11px] sm:text-xs flex flex-col items-center justify-center shadow-xl">
+                <span class="text-lg leading-none">💥</span>
+                <span>ダウン</span>
+                <span class="text-[9px] opacity-80">(Space)</span>
+            </button>
+        </div>
+        <div class="flex gap-2.5">
+            <button id="btnReport" type="button" disabled class="game-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-amber-500 to-orange-600 border-4 border-amber-200 text-white font-black text-xs sm:text-sm flex flex-col items-center justify-center shadow-xl">
+                <span class="text-2xl leading-none">!</span>
+                <span>通報</span>
+                <span class="text-[10px] opacity-80">(R)</span>
+            </button>
+            <button id="btnUse" type="button" disabled class="game-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-gradient-to-b from-sky-500 to-blue-600 border-4 border-sky-200 text-white font-black text-xs sm:text-sm flex flex-col items-center justify-center shadow-xl">
+                <span id="useIcon" class="text-xl leading-none">⚙</span>
+                <span id="useLabel">使う</span>
+                <span class="text-[10px] opacity-80">(E)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- トースト通知 -->
+    <div id="toastMsg" class="hidden fixed top-28 left-1/2 -translate-x-1/2 bg-slate-900/95 border-2 border-sky-400 text-white px-5 py-2.5 rounded-full font-bold text-xs sm:text-sm shadow-2xl z-50 pointer-events-none">
+        通知
+    </div>
+
+    <!-- 1. タイトル画面（インディゴ枠カード） -->
+    <div id="titleScreen" class="fixed inset-0 bg-[#090c18] flex items-center justify-center p-3 sm:p-5 z-50 overflow-y-auto">
+        <div class="w-full max-w-[440px] rounded-[28px] bg-gradient-to-b from-[#131a34] via-[#0e1429] to-[#0b0f20] border-[3px] border-[#6366f1] p-5 sm:p-6 text-center shadow-[0_0_50px_rgba(79,70,229,0.28)] my-auto">
+            <div class="text-[10px] sm:text-[11px] font-bold tracking-[0.2em] text-[#93c5fd] uppercase mb-1.5">
+                ONLINE &amp; BOT SPACE DEDUCTION
+            </div>
+            <h1 class="text-3xl sm:text-[34px] font-black tracking-tight text-white leading-tight mb-1">
+                宇宙人狼 DX
+            </h1>
+            <p class="text-xs sm:text-[13px] font-bold text-[#cbd5e1] mb-4">
+                スター・インポスター（Novaユーザー最大7人オンライン対戦）
+            </p>
+
+            <!-- 7色クルーバッジ -->
+            <div class="flex justify-center items-center gap-2 sm:gap-2.5 mb-5">
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#38bdf8] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#ef4444] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#22c55e] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#facc15] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#a855f7] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f97316] border-2 border-white shadow"></span>
+                <span class="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#f472b6] border-2 border-white shadow"></span>
+            </div>
+
+            <!-- 1人であそぶ（AIボット戦）枠 -->
+            <div class="rounded-2xl bg-[#18213f]/85 border border-[#334155] p-3.5 mb-3">
+                <div class="text-[11px] font-bold text-[#94a3b8] mb-2.5">
+                    1人であそぶ（AIボット戦）
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+                    <button id="roleCrewBtn" type="button" class="game-btn py-2.5 px-2 rounded-xl border-2 border-[#38bdf8] bg-gradient-to-b from-[#0ea5e9] to-[#0369a1] text-white font-black text-xs sm:text-sm">
+                        クルーで遊ぶ
+                    </button>
+                    <button id="roleImpBtn" type="button" class="game-btn py-2.5 px-2 rounded-xl border border-[#475569] bg-[#1e293b] text-[#cbd5e1] font-black text-xs sm:text-sm">
+                        インポスターで遊ぶ
+                    </button>
+                </div>
+                <button id="btnStartBotGame" type="button" class="game-btn w-full py-3 rounded-xl bg-gradient-to-r from-[#4f46e5] via-[#6366f1] to-[#3b82f6] hover:brightness-110 border border-[#818cf8] text-white font-black text-sm sm:text-base shadow-lg">
+                    ボット戦スタート
+                </button>
+            </div>
+
+            <!-- オンライン 2ボタン -->
+            <div class="grid grid-cols-2 gap-2.5 mb-3">
+                <button id="btnOpenCreateRoom" type="button" class="game-btn py-3 px-2 rounded-xl bg-gradient-to-b from-[#059669] to-[#065f46] hover:brightness-110 border border-[#34d399]/70 text-white font-black text-xs sm:text-[13px] flex flex-col items-center justify-center gap-0.5">
+                    <span class="text-sm leading-none">🌐</span>
+                    <span>オンライン：部屋をつくる</span>
+                </button>
+                <button id="btnOpenJoinRoom" type="button" class="game-btn py-3 px-2 rounded-xl bg-gradient-to-b from-[#d97706] to-[#92400e] hover:brightness-110 border border-[#fbbf24]/70 text-white font-black text-xs sm:text-[13px] flex flex-col items-center justify-center gap-0.5">
+                    <span class="text-sm leading-none">🔑</span>
+                    <span>オンライン：部屋にはいる</span>
+                </button>
+            </div>
+
+            <div id="networkStatusBanner" class="hidden mb-2.5 bg-rose-950/90 border border-rose-400 text-rose-200 text-[11px] font-bold rounded-xl p-2"></div>
+
+            <!-- 操作ガイド -->
+            <div class="rounded-xl bg-[#0b1021]/90 border border-[#1e293b] px-3 py-2.5 text-left text-[10px] sm:text-[11px] text-[#94a3b8] leading-relaxed space-y-0.5">
+                <p>・<strong class="text-[#cbd5e1]">PC</strong>：WASD / 矢印キー移動、<kbd class="px-1 py-0.2 bg-[#1e293b] text-[#e2e8f0] rounded border border-[#334155]">E</kbd> 使う、<kbd class="px-1 py-0.2 bg-[#1e293b] text-[#e2e8f0] rounded border border-[#334155]">R</kbd> 通報、<kbd class="px-1 py-0.2 bg-[#1e293b] text-[#e2e8f0] rounded border border-[#334155]">Space</kbd> ダウン、<kbd class="px-1 py-0.2 bg-[#1e293b] text-[#e2e8f0] rounded border border-[#334155]">M</kbd> マップ</p>
+                <p>・<strong class="text-[#cbd5e1]">スマホ / iPad</strong>：左下の擬似スティックと右下のボタンで操作</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1.5 オンライン参加・作成設定モーダル -->
+    <div id="onlineSetupModal" class="hidden fixed inset-0 bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+        <div class="max-w-md w-full bg-slate-900 border-4 border-emerald-400 rounded-3xl p-5 sm:p-6 shadow-2xl">
+            <h2 id="onlineSetupTitle" class="text-xl font-black text-emerald-300 mb-1 text-center">オンライン設定</h2>
+            <p class="text-xs text-amber-300 font-bold text-center mb-4">※本名や個人情報ではなく、ニックネームを入力してください</p>
+
+            <div class="mb-4">
+                <label class="block text-xs font-bold text-slate-300 mb-1">ニックネーム（8文字まで）</label>
+                <input id="inputNickname" type="text" maxlength="8" placeholder="例：スペース太郎" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border-2 border-slate-600 focus:border-sky-400 outline-none text-white font-bold text-sm">
+            </div>
+
+            <div id="roomCodeInputWrap" class="hidden mb-4">
+                <label class="block text-xs font-bold text-slate-300 mb-1">ルームコード（6文字）</label>
+                <input id="inputRoomCode" type="text" maxlength="6" placeholder="例：AB12CD" class="w-full px-3 py-2.5 rounded-xl bg-slate-800 border-2 border-slate-600 focus:border-amber-400 outline-none text-white font-black tracking-widest text-center uppercase text-lg">
+            </div>
+
+            <div class="mb-5">
+                <label class="block text-xs font-bold text-slate-300 mb-2">スーツの色</label>
+                <div id="colorPicker" class="grid grid-cols-7 gap-2"></div>
+            </div>
+
+            <div class="flex gap-2.5">
+                <button id="btnCancelOnlineSetup" type="button" class="game-btn flex-1 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-white font-bold text-sm">もどる</button>
+                <button id="btnConfirmOnlineSetup" type="button" class="game-btn flex-1 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 border-2 border-emerald-200 text-white font-black text-sm">つぎへ</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 1.6 オンライン・ロビー待機画面 -->
+    <div id="lobbyModal" class="hidden fixed inset-0 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="max-w-lg w-full bg-slate-900 border-4 border-sky-400 rounded-3xl p-5 sm:p-6 shadow-2xl text-center">
+            <div class="text-xs font-bold text-sky-300 mb-1">オンライン・ロビー</div>
+            <div class="flex items-center justify-center gap-2 mb-4">
+                <span class="text-sm text-slate-300 font-bold">ルームコード:</span>
+                <span id="lobbyRoomCode" class="px-4 py-1.5 rounded-xl bg-slate-800 border-2 border-sky-400 text-sky-200 font-black text-2xl tracking-widest">------</span>
+                <button id="btnCopyRoomCode" type="button" class="game-btn px-3 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-400 text-xs font-bold text-white">コピー</button>
+            </div>
+
+            <div class="bg-slate-800/85 border border-slate-700 rounded-2xl p-3 mb-4">
+                <div class="text-xs font-bold text-slate-400 mb-2">参加メンバー（<span id="lobbyCount">1</span> / 7人）</div>
+                <div id="lobbyPlayerList" class="grid grid-cols-2 gap-2 text-xs sm:text-sm"></div>
+            </div>
+
+            <div id="hostControls" class="hidden space-y-2 mb-3">
+                <button id="btnAddBotToLobby" type="button" class="game-btn w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 border-2 border-indigo-300 text-white font-bold text-sm">
+                    ＋ ボットを追加する
+                </button>
+                <button id="btnStartOnlineMatch" type="button" class="game-btn w-full py-3.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 border-2 border-emerald-200 text-white font-black text-lg">
+                    ゲーム開始！
+                </button>
+            </div>
+            <div id="guestWaitMsg" class="hidden py-3 text-sm font-bold text-amber-300 mb-2">
+                ホストがゲームを開始するのを待っています…
+            </div>
+
+            <button id="btnLeaveLobby" type="button" class="game-btn w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-400 text-white font-bold text-xs">
+                ロビーを出る
+            </button>
+        </div>
+    </div>
+
+    <!-- 2. タスクミニゲームモーダル -->
+    <div id="taskModal" class="hidden fixed inset-0 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+        <div class="bg-slate-900 border-4 border-sky-400 rounded-3xl p-5 w-full max-w-md shadow-2xl">
+            <div class="flex justify-between items-center mb-4">
+                <h2 id="taskTitle" class="text-lg font-black text-sky-300">タスク</h2>
+                <button id="btnCloseTask" type="button" class="game-btn bg-slate-700 hover:bg-slate-600 text-white px-3 py-1 rounded-xl text-xs font-bold">閉じる</button>
+            </div>
+            <div id="taskContent" class="bg-slate-800 rounded-2xl p-4 border border-slate-700 min-h-[220px] flex flex-col justify-center items-center"></div>
+        </div>
+    </div>
+
+    <!-- 3. アドミンモーダル -->
+    <div id="adminModal" class="hidden fixed inset-0 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+        <div class="bg-slate-900 border-4 border-emerald-400 rounded-3xl p-5 w-full max-w-2xl shadow-2xl">
+            <div class="flex justify-between items-center mb-3">
+                <div>
+                    <h2 class="text-lg font-black text-emerald-300">アドミン端末：リアルタイム人数</h2>
+                    <p class="text-[11px] text-slate-300">各部屋にいる人数（色・役職は不明）を表示中</p>
+                </div>
+                <button id="btnCloseAdmin" type="button" class="game-btn bg-slate-700 hover:bg-slate-600 text-white px-3 py-1 rounded-xl text-xs font-bold">閉じる</button>
+            </div>
+            <canvas id="adminCanvas" width="600" height="400" class="w-full h-auto rounded-2xl border-2 border-emerald-800 bg-slate-950"></canvas>
+        </div>
+    </div>
+
+    <!-- 4. セキュリティカメラモーダル -->
+    <div id="cameraModal" class="hidden fixed inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4 z-40">
+        <div class="bg-slate-900 border-4 border-cyan-400 rounded-3xl p-5 w-full max-w-xl shadow-2xl">
+            <div class="flex justify-between items-center mb-3">
+                <div>
+                    <h2 id="cameraTitle" class="text-lg font-black text-cyan-300">監視カメラ 1：食堂〜保管庫通路</h2>
+                    <p class="text-[11px] text-slate-300">通路をライブ監視中…</p>
+                </div>
+                <button id="btnCloseCamera" type="button" class="game-btn bg-slate-700 hover:bg-slate-600 text-white px-3 py-1 rounded-xl text-xs font-bold">閉じる</button>
+            </div>
+            <div class="relative rounded-2xl overflow-hidden border-2 border-cyan-700 bg-black mb-3">
+                <canvas id="cameraCanvas" width="520" height="300" class="w-full h-auto block"></canvas>
+                <div class="absolute top-2 left-3 flex items-center gap-1.5 text-[11px] font-bold text-rose-400 bg-black/60 px-2 py-0.5 rounded-full">
+                    <span class="w-2 h-2 rounded-full bg-rose-500 alert-blink"></span> REC
+                </div>
+            </div>
+            <div class="flex justify-center gap-2">
+                <button id="btnPrevCam" type="button" class="game-btn px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-400 text-xs font-bold">◀ 前のカメラ</button>
+                <button id="btnNextCam" type="button" class="game-btn px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 border border-slate-400 text-xs font-bold">次のカメラ ▶</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5. 緊急会議・投票モーダル -->
+    <div id="meetingModal" class="hidden fixed inset-0 bg-slate-950/92 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 z-50">
+        <div class="bg-slate-900 border-4 border-amber-400 rounded-3xl p-4 sm:p-6 w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl">
+            <div class="flex flex-wrap justify-between items-center gap-2 border-b border-slate-700 pb-3 mb-3">
+                <div>
+                    <h2 id="meetingTitle" class="text-xl sm:text-2xl font-black text-amber-300">緊急会議</h2>
+                    <p id="meetingSub" class="text-xs sm:text-sm text-slate-300">誰がインポスターか推理して投票しよう！</p>
+                </div>
+                <div class="bg-slate-800 px-4 py-1.5 rounded-full border border-slate-600 text-sm font-bold text-white">
+                    残り: <span id="meetingTimer" class="text-amber-300">60</span>秒
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 overflow-hidden">
+                <div class="flex flex-col overflow-hidden">
+                    <div class="text-xs font-bold text-slate-400 mb-2">投票する相手を選択</div>
+                    <div id="voteList" class="grid grid-cols-2 gap-2 overflow-y-auto pr-1 flex-1"></div>
+                    <button id="btnSkipVote" type="button" class="game-btn mt-3 w-full py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 border-2 border-slate-400 text-white font-bold text-sm">
+                        スキップ（今回は見送る）
+                    </button>
+                </div>
+
+                <div class="flex flex-col bg-slate-800/85 border border-slate-700 rounded-2xl p-3 overflow-hidden h-64 md:h-auto">
+                    <div class="text-xs font-bold text-sky-300 mb-2">チャット・証言ログ</div>
+                    <div id="meetingLogs" class="chat-scroll flex-1 overflow-y-auto space-y-2 pr-1 text-xs sm:text-sm mb-2"></div>
+                    <div class="flex flex-wrap gap-1 mb-2">
+                        <button type="button" class="quick-chat px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[10px] sm:text-xs font-bold text-sky-200">食堂にいたよ</button>
+                        <button type="button" class="quick-chat px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[10px] sm:text-xs font-bold text-emerald-200">タスクしてた</button>
+                        <button type="button" class="quick-chat px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[10px] sm:text-xs font-bold text-rose-200">あやしい！</button>
+                        <button type="button" class="quick-chat px-2 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-[10px] sm:text-xs font-bold text-amber-200">スキップしよう</button>
+                    </div>
+                    <div class="flex gap-1.5">
+                        <input id="chatInput" type="text" maxlength="40" placeholder="メッセージを入力…" class="flex-1 px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-600 focus:border-sky-400 outline-none text-xs text-white">
+                        <button id="btnSendChat" type="button" class="game-btn px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs">送信</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6. 追放結果モーダル -->
+    <div id="ejectModal" class="hidden fixed inset-0 bg-black flex items-center justify-center p-4 z-50">
+        <div class="text-center max-w-lg w-full">
+            <div id="ejectAvatar" class="w-20 h-20 rounded-full mx-auto mb-5 border-4 border-white shadow-2xl"></div>
+            <h2 id="ejectText" class="text-2xl sm:text-3xl font-black text-white mb-3"></h2>
+            <p id="ejectSubText" class="text-lg font-bold text-slate-300 mb-8"></p>
+            <button id="btnContinueAfterEject" type="button" class="game-btn px-8 py-3 rounded-2xl bg-sky-500 hover:bg-sky-400 border-2 border-sky-200 text-white font-black text-lg">
+                つづける
+            </button>
+        </div>
+    </div>
+
+    <!-- 7. ゲーム終了画面 -->
+    <div id="endScreen" class="hidden fixed inset-0 bg-slate-950/94 backdrop-blur-md flex items-center justify-center p-4 z-50">
+        <div class="max-w-lg w-full bg-slate-900 border-4 border-slate-500 rounded-3xl p-6 text-center shadow-2xl">
+            <h2 id="endTitle" class="text-3xl font-black mb-2">勝利！</h2>
+            <p id="endReason" class="text-sm text-slate-300 font-bold mb-5"></p>
+            <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4 mb-5">
+                <div class="text-xs font-bold text-slate-400 mb-3">役職の答え合わせ</div>
+                <div id="endRolesList" class="grid grid-cols-2 gap-2 text-xs sm:text-sm"></div>
+            </div>
+            <button id="btnRetry" type="button" class="game-btn w-full py-3.5 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 border-2 border-emerald-200 text-white font-black text-lg">
+                タイトルへもどる
+            </button>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase SDK 初期化（安全ガード付き）
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc as firebaseDoc, setDoc as firebaseSetDoc, getDoc as firebaseGetDoc, updateDoc as firebaseUpdateDoc, onSnapshot as firebaseOnSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'star-imposter-dx';
+        let db = null;
+        let auth = null;
+        let myUid = 'local-' + Math.random().toString(36).slice(2, 9);
+        let firebaseReady = false;
+
+        async function initFirebase() {
+            try {
+                // Nova本体のログインを優先。Firebase設定がなくてもNovaサーバーでオンライン対戦する。
+                try {
+                    const meResponse = await fetch('/api/me', { credentials: 'include' });
+                    if (meResponse.ok) {
+                        const me = await meResponse.json();
+                        myUid = String(me.id || myUid);
+                        db = { nova: true };
+                        firebaseReady = true;
+                        return true;
+                    }
+                } catch (_) {}
+                if (typeof __firebase_config === 'undefined' || !__firebase_config) return false;
+                const firebaseConfig = typeof __firebase_config === 'string'
+                    ? JSON.parse(__firebase_config)
+                    : __firebase_config;
+                if (!firebaseConfig || !firebaseConfig.apiKey) return false;
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                myUid = auth.currentUser?.uid || myUid;
+                firebaseReady = true;
+                return true;
+            } catch (err) {
+                firebaseReady = false;
+                return false;
+            }
+        }
+
+        async function novaRoomFetch(path, options = {}) {
+            const response = await fetch(path, { credentials: 'include', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+            let payload = null;
+            try { payload = await response.json(); } catch (_) {}
+            if (!response.ok) throw new Error(payload?.error || `オンライン通信エラー (${response.status})`);
+            return payload;
+        }
+
+        function doc(dbArg, ...parts) {
+            if (dbArg?.nova) return { __novaRoom: true, code: String(parts[parts.length - 1] || '').toUpperCase() };
+            return firebaseDoc(dbArg, ...parts);
+        }
+        async function setDoc(ref, data) {
+            if (ref?.__novaRoom) return novaRoomFetch('/api/games/star-imposter/rooms', { method: 'POST', body: JSON.stringify({ code: ref.code, room: data }) });
+            return firebaseSetDoc(ref, data);
+        }
+        async function getDoc(ref) {
+            if (ref?.__novaRoom) {
+                try {
+                    const payload = await novaRoomFetch(`/api/games/star-imposter/rooms/${encodeURIComponent(ref.code)}`);
+                    return { exists: () => true, data: () => payload.room };
+                } catch (error) {
+                    if (/見つかりません|終了/.test(error.message)) return { exists: () => false, data: () => undefined };
+                    throw error;
+                }
+            }
+            return firebaseGetDoc(ref);
+        }
+        async function updateDoc(ref, patch) {
+            if (ref?.__novaRoom) return novaRoomFetch(`/api/games/star-imposter/rooms/${encodeURIComponent(ref.code)}`, { method: 'PATCH', body: JSON.stringify({ patch }) });
+            return firebaseUpdateDoc(ref, patch);
+        }
+        function onSnapshot(ref, callback, onError) {
+            if (!ref?.__novaRoom) return firebaseOnSnapshot(ref, callback, onError);
+            let stopped = false;
+            let timer = null;
+            const tick = async () => {
+                if (stopped) return;
+                try {
+                    const snap = await getDoc(ref);
+                    if (!stopped && snap.exists()) callback(snap);
+                    else if (!stopped && !snap.exists()) onError?.(new Error('room-not-found'));
+                } catch (error) { if (!stopped) onError?.(error); }
+                if (!stopped) timer = setTimeout(tick, 300);
+            };
+            tick();
+            return () => { stopped = true; if (timer) clearTimeout(timer); };
+        }
+
+        initFirebase();
+
+        // キャンバス参照
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const minimapCanvas = document.getElementById('minimapCanvas');
+        const mCtx = minimapCanvas.getContext('2d');
+        const adminCanvas = document.getElementById('adminCanvas');
+        const aCtx = adminCanvas.getContext('2d');
+        const cameraCanvas = document.getElementById('cameraCanvas');
+        const cCtx = cameraCanvas.getContext('2d');
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+
+        // 3200x2200 大規模・本格宇宙船マップ定義（全12部屋＋連結通路）
+        const WORLD_W = 3200;
+        const WORLD_H = 2200;
+
+        const ROOMS = [
+            { id: 'reactor', name: 'リアクター室', x: 180, y: 780, w: 400, h: 620, floor: '#2e1d3b' },
+            { id: 'engine', name: 'エンジン室', x: 660, y: 1200, w: 420, h: 380, floor: '#472f46' },
+            { id: 'security', name: 'セキュリティ室', x: 660, y: 660, w: 360, h: 340, floor: '#1e3f47' },
+            { id: 'medbay', name: '医療室', x: 1120, y: 400, w: 360, h: 320, floor: '#25446b' },
+            { id: 'cafeteria', name: '食堂', x: 1560, y: 260, w: 580, h: 480, floor: '#475569' },
+            { id: 'electrical', name: '電気室', x: 1140, y: 1140, w: 400, h: 360, floor: '#4e422c' },
+            { id: 'storage', name: '保管庫', x: 1620, y: 1180, w: 480, h: 420, floor: '#3e3d47' },
+            { id: 'weapons', name: '武器庫', x: 2220, y: 340, w: 400, h: 340, floor: '#4c323a' },
+            { id: 'o2', name: '酸素室', x: 2180, y: 800, w: 320, h: 280, floor: '#1e423b' },
+            { id: 'navigation', name: 'ナビゲーション室', x: 2680, y: 720, w: 380, h: 460, floor: '#1e3b42' },
+            { id: 'shields', name: 'シールド室', x: 2220, y: 1240, w: 380, h: 340, floor: '#2b3c59' },
+            { id: 'comms', name: '通信室', x: 1700, y: 1720, w: 380, h: 280, floor: '#363b47' }
+        ];
+
+        const CORRIDORS = [
+            { x: 580, y: 820, w: 80, h: 120 },
+            { x: 580, y: 1260, w: 80, h: 120 },
+            { x: 760, y: 1000, w: 120, h: 200 },
+            { x: 1020, y: 760, w: 100, h: 110 },
+            { x: 1020, y: 500, w: 100, h: 110 },
+            { x: 1480, y: 480, w: 80, h: 120 },
+            { x: 1240, y: 720, w: 120, h: 420 },
+            { x: 1080, y: 1300, w: 60, h: 120 },
+            { x: 1760, y: 740, w: 140, h: 440 },
+            { x: 2140, y: 440, w: 80, h: 120 },
+            { x: 2140, y: 660, w: 160, h: 140 },
+            { x: 2500, y: 460, w: 180, h: 120 },
+            { x: 2500, y: 860, w: 180, h: 120 },
+            { x: 2680, y: 580, w: 120, h: 140 },
+            { x: 1540, y: 1280, w: 80, h: 120 },
+            { x: 2100, y: 1340, w: 120, h: 120 },
+            { x: 1820, y: 1600, w: 120, h: 120 },
+            { x: 2520, y: 1080, w: 160, h: 160 },
+            { x: 2300, y: 1080, w: 120, h: 160 }
+        ];
+
+        // スライド式電子ドア定義
+        const DOORS = [
+            { id: 'd_cafe_s', x: 1760, y: 750, w: 140, h: 24, closed: false, timer: 0 },
+            { id: 'd_elec', x: 1240, y: 1120, w: 120, h: 24, closed: false, timer: 0 },
+            { id: 'd_med', x: 1480, y: 480, w: 24, h: 120, closed: false, timer: 0 },
+            { id: 'd_react', x: 580, y: 820, w: 24, h: 120, closed: false, timer: 0 }
+        ];
+
+        // AIボット経路用ウェイポイント（全12部屋＋主要通路）
+        const WAYPOINTS = [
+            { x: 380, y: 1090 }, { x: 870, y: 1390 }, { x: 840, y: 830 },
+            { x: 1300, y: 560 }, { x: 1850, y: 500 }, { x: 1340, y: 1320 },
+            { x: 1860, y: 1390 }, { x: 2420, y: 510 }, { x: 2340, y: 940 },
+            { x: 2870, y: 950 }, { x: 2410, y: 1410 }, { x: 1890, y: 1860 },
+            { x: 1830, y: 960 }, { x: 1300, y: 920 }, { x: 820, y: 1100 },
+            { x: 2590, y: 920 }, { x: 2360, y: 1160 }
+        ];
+
+        const WALKABLE_RECTS = [...ROOMS, ...CORRIDORS];
+        const EMERGENCY_BTN = { x: 1850, y: 480, radius: 36 };
+        const CONSOLES = {
+            admin: { x: 1830, y: 920, label: 'アドミン' },
+            camera: { x: 840, y: 780, label: 'カメラ' },
+            breaker: { x: 1260, y: 1220, label: '復旧' },
+            reactor: { x: 290, y: 1090, label: '炉心解除' },
+            scanPad: { x: 1300, y: 630, label: 'スキャン' }
+        };
+        const CAMERAS = [
+            { name: 'カメラ 1：食堂〜保管庫通路', x: 1830, y: 940 },
+            { name: 'カメラ 2：医療〜電気通路', x: 1300, y: 900 },
+            { name: 'カメラ 3：リアクター前', x: 620, y: 880 },
+            { name: 'カメラ 4：ナビ〜酸素通路', x: 2590, y: 920 }
+        ];
+        // 拡張ベントネットワーク
+        const VENTS = [
+            { id: 'v1', room: 'リアクター室', x: 280, y: 880, link: 'v2' },
+            { id: 'v2', room: 'エンジン室', x: 740, y: 1480, link: 'v3' },
+            { id: 'v3', room: 'セキュリティ室', x: 740, y: 920, link: 'v1' },
+            { id: 'v4', room: '電気室', x: 1450, y: 1420, link: 'v5' },
+            { id: 'v5', room: '医療室', x: 1200, y: 470, link: 'v6' },
+            { id: 'v6', room: '食堂', x: 1660, y: 360, link: 'v4' },
+            { id: 'v7', room: 'ナビゲーション室', x: 2960, y: 820, link: 'v8' },
+            { id: 'v8', room: '武器庫', x: 2520, y: 420, link: 'v9' },
+            { id: 'v9', room: 'シールド室', x: 2500, y: 1480, link: 'v10' },
+            { id: 'v10', room: '通信室', x: 1990, y: 1880, link: 'v7' }
+        ];
+        const INITIAL_TASKS = [
+            { id: 't1', roomId: 'electrical', name: '配線つなぎ', type: 'wires', x: 1440, y: 1240, done: false },
+            { id: 't2', roomId: 'medbay', name: '医療室スキャン', type: 'scan', x: 1300, y: 630, done: false },
+            { id: 't3', roomId: 'engine', name: '出力ゲージ調整', type: 'gauge', x: 960, y: 1340, done: false },
+            { id: 't4', roomId: 'navigation', name: '航路コード入力', type: 'numbers', x: 2920, y: 950, done: false },
+            { id: 't5', roomId: 'cafeteria', name: 'ゴミ捨てレバー', type: 'lever', x: 1660, y: 620, done: false },
+            { id: 't6', roomId: 'weapons', name: 'シールド設定', type: 'numbers', x: 2420, y: 520, done: false },
+            { id: 't7', roomId: 'storage', name: '物資ケーブル接続', type: 'wires', x: 1740, y: 1460, done: false },
+            { id: 't8', roomId: 'o2', name: '酸素フィルター調整', type: 'gauge', x: 2340, y: 920, done: false },
+            { id: 't9', roomId: 'shields', name: 'エネルギー供給', type: 'lever', x: 2410, y: 1380, done: false },
+            { id: 't10', roomId: 'comms', name: '通信コード入力', type: 'numbers', x: 1890, y: 1840, done: false },
+            { id: 't11', roomId: 'reactor', name: '動力炉スタート', type: 'gauge', x: 420, y: 1260, done: false },
+            { id: 't12', roomId: 'security', name: '監視配線チェック', type: 'wires', x: 920, y: 860, done: false }
+        ];
+
+        const SUIT_COLORS = [
+            { hex: '#38bdf8', visor: '#e0f2fe', name: 'スカイ' },
+            { hex: '#ef4444', visor: '#fee2e2', name: 'レッド' },
+            { hex: '#22c55e', visor: '#dcfce7', name: 'グリーン' },
+            { hex: '#facc15', visor: '#fef9c3', name: 'イエロー' },
+            { hex: '#a855f7', visor: '#f3e8ff', name: 'パープル' },
+            { hex: '#f97316', visor: '#ffedd5', name: 'オレンジ' },
+            { hex: '#f472b6', visor: '#fce7f3', name: 'ピンク' }
+        ];
+
+        const STARS = Array.from({ length: 340 }, () => ({
+            x: Math.random() * WORLD_W,
+            y: Math.random() * WORLD_H,
+            r: Math.random() * 2.4 + 0.5,
+            a: Math.random() * 0.75 + 0.25
+        }));
+
+        // ゲーム状態変数
+        let isOnlineMode = false;
+        let onlineSetupMode = 'create';
+        let roomCode = '';
+        let isHost = false;
+        let roomUnsub = null;
+        let lastSyncTime = 0;
+
+        let selectedPlayerRole = 'crew';
+        let selectedColorIdx = 0;
+        let myNickname = 'あなた';
+        let gameState = 'title';
+        let characters = [];
+        let tasks = [];
+        let bodies = [];
+        let particles = [];
+        let chatMessages = [];
+        let keys = {};
+        let joystickVec = { x: 0, y: 0 };
+        let showJoystick = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+        let camera = { x: 1850, y: 480 };
+        let activeCamIndex = 0;
+        let lightsOut = false;
+        let reactorMeltdown = false;
+        let reactorTimer = 45;
+        let doorLockCooldown = 10;
+        let totalTaskPercent = 0;
+        let sabotageCooldown = 16;
+        let killCooldown = 10;
+        let emergencyCooldown = 6;
+        let meetingTimerId = null;
+        let meetingTimeLeft = 60;
+        let hasVoted = false;
+        let mapExpanded = false;
+        let soundEnabled = true;
+        let lastTime = 0;
+        let toastTimer = null;
+
+        // UI要素参照
+        const hudTop = document.getElementById('hudTop');
+        const hudActions = document.getElementById('hudActions');
+        const imposterActions = document.getElementById('imposterActions');
+        const joystickZone = document.getElementById('joystickZone');
+        const joystickKnob = document.getElementById('joystickKnob');
+        const sabotageBanner = document.getElementById('sabotageBanner');
+        const reactorBanner = document.getElementById('reactorBanner');
+        const btnUse = document.getElementById('btnUse');
+        const btnReport = document.getElementById('btnReport');
+        const btnKnockout = document.getElementById('btnKnockout');
+        const btnSabotage = document.getElementById('btnSabotage');
+        const btnReactor = document.getElementById('btnReactor');
+        const btnDoorLock = document.getElementById('btnDoorLock');
+        const useLabel = document.getElementById('useLabel');
+        const useIcon = document.getElementById('useIcon');
+
+        // Web Audio API 効果音
+        let audioCtx = null;
+        function playTone(freq, type = 'sine', duration = 0.12, vol = 0.08) {
+            if (!soundEnabled) return;
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {}
+        }
+
+        function showToast(msg, duration = 2400) {
+            const el = document.getElementById('toastMsg');
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), duration);
+        }
+
+        function showNetworkError(msg) {
+            const banner = document.getElementById('networkStatusBanner');
+            banner.textContent = msg;
+            banner.classList.remove('hidden');
+        }
+
+        function getMe() {
+            return characters.find(c => c.id === myUid) || characters[0];
+        }
+
+        function roomDocRef(code) {
+            return doc(db, 'artifacts', appId, 'public', 'data', 'among_rooms', code);
+        }
+
+        function generateRoomCode() {
+            const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+            let code = '';
+            for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+            return code;
+        }
+
+        // オンライン色選択UI初期化
+        const colorPicker = document.getElementById('colorPicker');
+        SUIT_COLORS.forEach((c, idx) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `w-9 h-9 rounded-full border-2 transition-transform ${idx === 0 ? 'scale-110 border-white ring-2 ring-sky-400' : 'border-slate-500'}`;
+            btn.style.background = c.hex;
+            btn.addEventListener('click', () => {
+                selectedColorIdx = idx;
+                Array.from(colorPicker.children).forEach((el, i) => {
+                    el.className = `w-9 h-9 rounded-full border-2 transition-transform ${i === idx ? 'scale-110 border-white ring-2 ring-sky-400' : 'border-slate-500'}`;
+                });
+            });
+            colorPicker.appendChild(btn);
+        });
+
+        // タイトル画面：役職選択・開始ボタン
+        const crewActiveCls = 'game-btn py-2.5 px-2 rounded-xl border-2 border-[#38bdf8] bg-gradient-to-b from-[#0ea5e9] to-[#0369a1] text-white font-black text-xs sm:text-sm';
+        const crewIdleCls = 'game-btn py-2.5 px-2 rounded-xl border border-[#475569] bg-[#1e293b] text-[#cbd5e1] font-black text-xs sm:text-sm';
+        const impActiveCls = 'game-btn py-2.5 px-2 rounded-xl border-2 border-[#fb7185] bg-gradient-to-b from-[#e11d48] to-[#9f1239] text-white font-black text-xs sm:text-sm';
+        const impIdleCls = 'game-btn py-2.5 px-2 rounded-xl border border-[#475569] bg-[#1e293b] text-[#cbd5e1] font-black text-xs sm:text-sm';
+
+        document.getElementById('roleCrewBtn').addEventListener('click', () => {
+            selectedPlayerRole = 'crew';
+            document.getElementById('roleCrewBtn').className = crewActiveCls;
+            document.getElementById('roleImpBtn').className = impIdleCls;
+            playTone(520, 'sine', 0.08);
+        });
+
+        document.getElementById('roleImpBtn').addEventListener('click', () => {
+            selectedPlayerRole = 'imposter';
+            document.getElementById('roleImpBtn').className = impActiveCls;
+            document.getElementById('roleCrewBtn').className = crewIdleCls;
+            playTone(360, 'triangle', 0.08);
+        });
+
+        document.getElementById('btnStartBotGame').addEventListener('click', () => {
+            isOnlineMode = false;
+            playTone(640, 'sine', 0.12);
+            initBotGame();
+        });
+
+        // オンライン部屋作成・参加フロー
+        document.getElementById('btnOpenCreateRoom').addEventListener('click', async () => {
+            if (!firebaseReady || !db) {
+                showNetworkError('現在オンライン通信が利用できません。ボット戦でお楽しみください！');
+                return;
+            }
+            onlineSetupMode = 'create';
+            document.getElementById('onlineSetupTitle').textContent = 'オンライン：部屋をつくる';
+            document.getElementById('roomCodeInputWrap').classList.add('hidden');
+            document.getElementById('onlineSetupModal').classList.remove('hidden');
+        });
+
+        document.getElementById('btnOpenJoinRoom').addEventListener('click', async () => {
+            if (!firebaseReady || !db) {
+                showNetworkError('現在オンライン通信が利用できません。ボット戦でお楽しみください！');
+                return;
+            }
+            onlineSetupMode = 'join';
+            document.getElementById('onlineSetupTitle').textContent = 'オンライン：部屋にはいる';
+            document.getElementById('roomCodeInputWrap').classList.remove('hidden');
+            document.getElementById('onlineSetupModal').classList.remove('hidden');
+        });
+
+        document.getElementById('btnCancelOnlineSetup').addEventListener('click', () => {
+            document.getElementById('onlineSetupModal').classList.add('hidden');
+        });
+
+        document.getElementById('btnConfirmOnlineSetup').addEventListener('click', async () => {
+            const nick = document.getElementById('inputNickname').value.trim() || 'クルー';
+            myNickname = nick.slice(0, 8);
+            const suit = SUIT_COLORS[selectedColorIdx];
+
+            if (onlineSetupMode === 'create') {
+                roomCode = generateRoomCode();
+                isHost = true;
+                isOnlineMode = true;
+                const ref = roomDocRef(roomCode);
+                const me = {
+                    id: myUid, name: myNickname, color: suit.hex, visor: suit.visor,
+                    x: EMERGENCY_BTN.x, y: EMERGENCY_BTN.y + 85, facing: 1,
+                    role: 'crew', alive: true, ready: true, votedFor: null, isBot: false
+                };
+                try {
+                    await setDoc(ref, {
+                        hostId: myUid, status: 'lobby', taskPercent: 0, lightsOut: false,
+                        players: { [myUid]: me }, bodies: [], messages: [], meetingInfo: null, ejectResult: null
+                    });
+                    document.getElementById('onlineSetupModal').classList.add('hidden');
+                    openLobby();
+                } catch (e) {
+                    showNetworkError('部屋の作成に失敗しました。ボット戦でお楽しみください。');
+                    document.getElementById('onlineSetupModal').classList.add('hidden');
+                }
+            } else {
+                const inputCode = document.getElementById('inputRoomCode').value.trim().toUpperCase();
+                if (inputCode.length !== 6) { showToast('6文字のルームコードを入力してください'); return; }
+                const ref = roomDocRef(inputCode);
+                try {
+                    const snap = await getDoc(ref);
+                    if (!snap.exists()) { showToast('そのルームコードの部屋が見つかりません'); return; }
+                    const data = snap.data();
+                    if (data.status !== 'lobby') { showToast('この部屋はすでにゲーム開始済みです'); return; }
+                    roomCode = inputCode;
+                    isHost = false;
+                    isOnlineMode = true;
+                    const me = {
+                        id: myUid, name: myNickname, color: suit.hex, visor: suit.visor,
+                        x: EMERGENCY_BTN.x + (Math.random() * 80 - 40),
+                        y: EMERGENCY_BTN.y + 85, facing: 1,
+                        role: 'crew', alive: true, ready: true, votedFor: null, isBot: false
+                    };
+                    await updateDoc(ref, { [`players.${myUid}`]: me });
+                    document.getElementById('onlineSetupModal').classList.add('hidden');
+                    openLobby();
+                } catch (e) {
+                    showToast('参加に失敗しました。コードを確認してください');
+                }
+            }
+        });
+
+        function openLobby() {
+            document.getElementById('titleScreen').classList.add('hidden');
+            document.getElementById('lobbyModal').classList.remove('hidden');
+            document.getElementById('lobbyRoomCode').textContent = roomCode;
+            document.getElementById('hostControls').classList.toggle('hidden', !isHost);
+            document.getElementById('guestWaitMsg').classList.toggle('hidden', isHost);
+            document.getElementById('btnAddBotToLobby').classList.add('hidden');
+
+            if (roomUnsub) roomUnsub();
+            roomUnsub = onSnapshot(roomDocRef(roomCode), (snap) => {
+                if (!snap.exists()) return;
+                handleRoomSnapshot(snap.data());
+            }, () => {});
+        }
+
+        document.getElementById('btnCopyRoomCode').addEventListener('click', () => {
+            const tmp = document.createElement('textarea');
+            tmp.value = roomCode;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+            showToast('ルームコードをコピーしました！');
+        });
+
+        document.getElementById('btnAddBotToLobby').addEventListener('click', async () => {
+            showToast('オンライン対戦ではボットを使用しません');
+            return;
+            if (!isHost) return;
+            const ref = roomDocRef(roomCode);
+            const snap = await getDoc(ref);
+            if (!snap.exists()) return;
+            const data = snap.data();
+            const count = Object.keys(data.players || {}).length;
+            if (count >= 7) { showToast('最大7人までです'); return; }
+            const botId = 'bot_' + Math.random().toString(36).slice(2, 7);
+            const c = SUIT_COLORS[count % SUIT_COLORS.length];
+            const bot = createBotState(botId, `ボット${count}`, c, false, EMERGENCY_BTN.x + Math.cos(count) * 90, EMERGENCY_BTN.y + Math.sin(count) * 90);
+            await updateDoc(ref, { [`players.${botId}`]: bot });
+        });
+
+        document.getElementById('btnStartOnlineMatch').addEventListener('click', async () => {
+            if (!isHost) return;
+            const ref = roomDocRef(roomCode);
+            const snap = await getDoc(ref);
+            if (!snap.exists()) return;
+            const data = snap.data();
+            const players = { ...(data.players || {}) };
+            const pKeys = Object.keys(players).filter(k => !players[k]?.isBot);
+            if (pKeys.length < 2) { showToast('オンライン対戦は2人以上で開始してください'); return; }
+            const impKey = pKeys[Math.floor(Math.random() * pKeys.length)];
+            pKeys.forEach((k, idx) => {
+                const ang = (idx / pKeys.length) * Math.PI * 2;
+                players[k].role = (k === impKey) ? 'imposter' : 'crew';
+                players[k].alive = true;
+                players[k].votedFor = null;
+                players[k].x = EMERGENCY_BTN.x + Math.cos(ang) * 95;
+                players[k].y = EMERGENCY_BTN.y + Math.sin(ang) * 95;
+            });
+
+            await updateDoc(ref, {
+                status: 'playing', taskPercent: 0, lightsOut: false,
+                bodies: [], messages: [], players
+            });
+        });
+
+        document.getElementById('btnLeaveLobby').addEventListener('click', () => {
+            if (roomUnsub) { roomUnsub(); roomUnsub = null; }
+            isOnlineMode = false;
+            document.getElementById('lobbyModal').classList.add('hidden');
+            document.getElementById('titleScreen').classList.remove('hidden');
+        });
+
+        function handleRoomSnapshot(data) {
+            const pMap = data.players || {};
+            const pList = Object.values(pMap);
+
+            if (data.status === 'lobby') {
+                document.getElementById('lobbyCount').textContent = pList.length;
+                const listEl = document.getElementById('lobbyPlayerList');
+                listEl.innerHTML = '';
+                pList.forEach(pl => {
+                    const div = document.createElement('div');
+                    div.className = 'flex items-center gap-2 bg-slate-900 border border-slate-600 rounded-xl p-2';
+                    div.innerHTML = `<span class="w-5 h-5 rounded-full border border-white shrink-0" style="background:${pl.color}"></span><span class="font-bold text-white truncate">${pl.name}</span>${pl.isBot ? '<span class="ml-auto text-[10px] text-indigo-300 font-bold">BOT</span>' : ''}`;
+                    listEl.appendChild(div);
+                });
+                return;
+            }
+
+            lightsOut = Boolean(data.lightsOut);
+            sabotageBanner.classList.toggle('hidden', !lightsOut);
+            totalTaskPercent = data.taskPercent || 0;
+            document.getElementById('taskPercent').textContent = totalTaskPercent + '%';
+            document.getElementById('taskBarFill').style.width = totalTaskPercent + '%';
+            bodies = data.bodies || [];
+            chatMessages = data.messages || [];
+
+            pList.forEach(rp => {
+                let local = characters.find(c => c.id === rp.id);
+                if (!local) {
+                    local = {
+                        ...rp,
+                        isPlayer: rp.id === myUid,
+                        isImposter: rp.role === 'imposter',
+                        radius: 20, walkAnim: 0, lastRoom: '食堂',
+                        targetX: null, targetY: null, waitTimer: 0.6,
+                        stuckTimer: 0, lastCheckX: rp.x, lastCheckY: rp.y,
+                        taskWorkTimer: 0, currentTaskId: null, scanningTimer: 0
+                    };
+                    characters.push(local);
+                } else {
+                    local.alive = rp.alive;
+                    local.isImposter = rp.role === 'imposter';
+                    local.votedFor = rp.votedFor;
+                    if (rp.id !== myUid && !(isHost && rp.isBot)) {
