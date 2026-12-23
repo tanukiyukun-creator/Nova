@@ -1226,6 +1226,52 @@ app.post('/api/games/session',auth,(req,res)=>{
   if(String(req.body?.gameId||'')!=='neon-snake-battle')return res.status(400).json({error:'ゲームセッションを発行できません'});
   res.json({ticket:issueGameTicket(req.user)});
 });
+const starImposterRooms = new Map();
+function starRoomCodeValid(code){ return /^[A-Z0-9]{6}$/.test(String(code||'')); }
+function starGetRoom(code){ return starImposterRooms.get(String(code||'').toUpperCase()) || null; }
+function starSetNested(obj,path,value){
+  const parts=String(path).split('.');
+  let cur=obj;
+  for(let i=0;i<parts.length-1;i++){ if(!cur[parts[i]] || typeof cur[parts[i]]!=='object')cur[parts[i]]={}; cur=cur[parts[i]]; }
+  cur[parts[parts.length-1]]=value;
+}
+app.post('/api/games/star-imposter/rooms',auth,(req,res)=>{
+  const requested=String(req.body?.code||'').trim().toUpperCase();
+  let code=requested;
+  if(!starRoomCodeValid(code)) {
+    const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    do { code=Array.from({length:6},()=>chars[Math.floor(Math.random()*chars.length)]).join(''); } while(starImposterRooms.has(code));
+  }
+  if(starImposterRooms.has(code)) return res.status(409).json({error:'そのルームコードは使用中です'});
+  const room=req.body?.room && typeof req.body.room==='object'?req.body.room:{};
+  const players=room.players&&typeof room.players==='object'?room.players:{};
+  const roomState={...room,players,updatedAt:Date.now()};
+  starImposterRooms.set(code,roomState);
+  res.json({code,room:roomState});
+});
+app.get('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+  const code=String(req.params.code||'').toUpperCase();
+  if(!starRoomCodeValid(code))return res.status(400).json({error:'ルームコードが不正です'});
+  const room=starGetRoom(code);
+  if(!room)return res.status(404).json({error:'そのルームコードの部屋が見つかりません'});
+  res.json({room});
+});
+app.patch('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+  const code=String(req.params.code||'').toUpperCase();
+  const room=starGetRoom(code);
+  if(!room)return res.status(404).json({error:'そのルームは終了しています'});
+  const patch=req.body?.patch && typeof req.body.patch==='object'?req.body.patch:{};
+  const keys=Object.keys(patch);
+  for(const key of keys) starSetNested(room,key,patch[key]);
+  room.updatedAt=Date.now();
+  starImposterRooms.set(code,room);
+  res.json({room});
+});
+app.delete('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+  const code=String(req.params.code||'').toUpperCase();
+  starImposterRooms.delete(code);
+  res.json({ok:true});
+});
 app.get('/games/neon-snake-battle.html',(req,res,next)=>{
   if(String(req.query?.gameTicket||'')) return next();
   const u=userFromWsToken(getAuthTokenFromRequest(req));
