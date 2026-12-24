@@ -436,7 +436,7 @@
             try {
                 // Nova本体のログインを優先。Firebase設定がなくてもNovaサーバーでオンライン対戦する。
                 try {
-                    const meResponse = await fetch('/api/me', { credentials: 'include' });
+                    const meResponse = await fetch('/api/me', { credentials: 'include', headers: novaGameTicket ? { 'X-Nova-Game-Ticket': novaGameTicket } : {} });
                     if (meResponse.ok) {
                         const me = await meResponse.json();
                         myUid = String(me.id || myUid);
@@ -467,8 +467,11 @@
             }
         }
 
+        const novaGameTicket = new URLSearchParams(window.location.search).get('gameTicket') || '';
         async function novaRoomFetch(path, options = {}) {
-            const response = await fetch(path, { credentials: 'include', headers: { 'Content-Type': 'application/json', ...(options.headers || {}) }, ...options });
+            const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+            if (novaGameTicket) headers['X-Nova-Game-Ticket'] = novaGameTicket;
+            const response = await fetch(path, { credentials: 'include', headers, ...options });
             let payload = null;
             try { payload = await response.json(); } catch (_) {}
             if (!response.ok) throw new Error(payload?.error || `オンライン通信エラー (${response.status})`);
