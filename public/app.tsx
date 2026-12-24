@@ -693,7 +693,7 @@ function App() {
       }
     }
 
-    if (game.id === 'neon-snake-battle') {
+    if (game.id === 'neon-snake-battle' || game.id === 'star-imposter') {
       try {
         let session;
         try {
