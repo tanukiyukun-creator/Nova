@@ -96,7 +96,7 @@ const apiRequest = async (path, options = {}) => {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = getApiToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(path, { ...options, headers });
+  const response = await fetch(path, { ...options, credentials: 'include', headers });
   let body = null;
   try { body = await response.json(); } catch {}
   if (!response.ok) throw new Error(body?.error || `API request failed: ${response.status}`);
