@@ -516,7 +516,21 @@
             return () => { stopped = true; if (timer) clearTimeout(timer); };
         }
 
-        initFirebase();
+        // 初期化完了を待てるPromiseを保持する。ページ表示直後にオンラインボタンを押しても、
+        // /api/me の認証確認が終わる前に「通信不可」と判定しない。
+        const firebaseInitPromise = initFirebase();
+
+        async function ensureOnlineReady() {
+            const ready = await firebaseInitPromise;
+            if (ready && firebaseReady && db) return true;
+            // 初回の認証Cookie反映が少し遅れる環境向けに1回だけ再確認する。
+            try {
+                const retry = await initFirebase();
+                return !!(retry && firebaseReady && db);
+            } catch (_) {
+                return false;
+            }
+        }
 
         // キャンバス参照
         const canvas = document.getElementById('gameCanvas');
@@ -802,7 +816,7 @@
 
         // オンライン部屋作成・参加フロー
         document.getElementById('btnOpenCreateRoom').addEventListener('click', async () => {
-            if (!firebaseReady || !db) {
+            if (!(await ensureOnlineReady())) {
                 showNetworkError('現在オンライン通信が利用できません。ボット戦でお楽しみください！');
                 return;
             }
@@ -813,7 +827,7 @@
         });
 
         document.getElementById('btnOpenJoinRoom').addEventListener('click', async () => {
-            if (!firebaseReady || !db) {
+            if (!(await ensureOnlineReady())) {
                 showNetworkError('現在オンライン通信が利用できません。ボット戦でお楽しみください！');
                 return;
             }
