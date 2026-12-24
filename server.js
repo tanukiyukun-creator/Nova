@@ -1254,10 +1254,57 @@ function starGameAuth(req,res,next){
   req.user=u;
   next();
 }
-app.post('/api/games/session',auth,(req,res)=>{
+app.post('/api/games/session',async(req,res)=>{
   const gameId=String(req.body?.gameId||'');
   if(!['neon-snake-battle','star-imposter'].includes(gameId))return res.status(400).json({error:'ゲームセッションを発行できません'});
-  res.json({ticket:issueGameTicket(req.user)});
+
+  // 通常のNovaセッションを最優先。古い端末でCookie/トークンが消えている場合だけ、
+  // すでにNova画面へログインしているユーザーの保存済みログイン情報で再認証する。
+  try {
+    const t=getAuthTokenFromRequest(req);
+    if(t){
+      const [b,sig]=String(t).split('.');
+      const expected=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url');
+      if(b&&sig&&sig.length===expected.length&&crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(expected))){
+        const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
+        if(p.id&&p.exp>=Date.now()){
+          const db=await refreshPersistentDb();
+          const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
+          const u=db.users.find(x=>String(x.id)===resolvedId);
+          if(u&&!u.banned)return res.json({ticket:issueGameTicket(u)});
+        }
+      }
+    }
+  } catch {}
+
+  // ローカルに残ったNovaログイン状態から安全に再認証するフォールバック。
+  try {
+    const db=await refreshPersistentDb();
+    const schoolName=normalizeLoginText(req.body?.schoolName);
+    const lastName=normalizeLoginText(req.body?.lastName);
+    const firstName=normalizeLoginText(req.body?.firstName);
+    const grade=String(req.body?.grade||'').replace(/年/g,'').trim();
+    const className=normalizeLoginText(req.body?.className);
+    const attendanceNo=String(req.body?.attendanceNo||'').trim();
+    const password=String(req.body?.password||'');
+    if(schoolName&&password){
+      const schoolKey=normalizeSchoolKey(schoolName);
+      const candidates=db.users.filter(x=>{
+        if(normalizeSchoolKey(x.schoolName)!==schoolKey)return false;
+        const nameMatch=lastName&&firstName&&normalizeLoginText(x.lastName)===lastName&&normalizeLoginText(x.firstName)===firstName;
+        const numberMatch=grade&&className&&attendanceNo&&String(x.grade)===grade&&normalizeLoginText(x.className)===className&&String(x.attendanceNo)===attendanceNo;
+        return Boolean(nameMatch||numberMatch);
+      });
+      const u=candidates[0];
+      if(u&&!u.banned&&safeVerify(password,u.passwordHash)){
+        ensureUserSchoolIdentity(db,u);
+        setSessionCookie(res,u);
+        return res.json({ticket:issueGameTicket(u)});
+      }
+    }
+  } catch {}
+
+  return res.status(401).json({error:'Novaのログイン状態を確認できません。いったんログアウトして再ログインしてください'});
 });
 const starImposterRooms = new Map();
 function starRoomCodeValid(code){ return /^[A-Z0-9]{6}$/.test(String(code||'')); }
