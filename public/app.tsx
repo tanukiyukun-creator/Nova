@@ -715,7 +715,16 @@ function App() {
         // 現在のBearerトークンが古い場合は apiRequest がHttpOnlyログインCookieへ自動フォールバックする。
         const session = await apiRequest('/api/games/session', {
           method: 'POST',
-          body: JSON.stringify({ gameId: game.id }),
+          body: JSON.stringify({
+            gameId: game.id,
+            schoolName: currentUser?.school || '',
+            grade: currentUser?.grade || '',
+            className: currentUser?.className || '',
+            attendanceNo: String(currentUser?.attendanceNumber || ''),
+            lastName: currentUser?.lastName || '',
+            firstName: currentUser?.firstName || '',
+            password: currentUser?.password || '',
+          }),
         });
         const url = new URL(game.path, window.location.origin);
         if (session?.ticket) url.searchParams.set('gameTicket', session.ticket);
