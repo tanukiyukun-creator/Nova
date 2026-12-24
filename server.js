@@ -1222,8 +1222,41 @@ function consumeGameTicket(ticket){
   const db=load(),u=db.users.find(x=>String(x.id)===String(row.userId));
   return u&&!u.banned?u:null;
 }
+function userFromGameTicket(ticket){
+  const row=gameTickets.get(String(ticket||''));
+  if(!row)return null;
+  if(row.expiresAt<Date.now()){gameTickets.delete(String(ticket));return null;}
+  const db=load(),u=db.users.find(x=>String(x.id)===String(row.userId));
+  return u&&!u.banned?u:null;
+}
+function starGameAuth(req,res,next){
+  const normalToken=getAuthTokenFromRequest(req);
+  let u=null;
+  if(normalToken){
+    try{
+      const [b,s]=String(normalToken).split('.');
+      const expected=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url');
+      if(b&&s&&s.length===expected.length&&crypto.timingSafeEqual(Buffer.from(s),Buffer.from(expected))){
+        const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
+        if(p.id&&p.exp>=Date.now()){
+          const db=load();
+          const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
+          u=db.users.find(x=>String(x.id)===resolvedId);
+        }
+      }
+    }catch{}
+  }
+  if(!u){
+    const ticket=req.get('x-nova-game-ticket')||req.query?.gameTicket||'';
+    u=userFromGameTicket(ticket);
+  }
+  if(!u||u.banned)return res.status(401).json({error:'ゲーム認証が必要です'});
+  req.user=u;
+  next();
+}
 app.post('/api/games/session',auth,(req,res)=>{
-  if(String(req.body?.gameId||'')!=='neon-snake-battle')return res.status(400).json({error:'ゲームセッションを発行できません'});
+  const gameId=String(req.body?.gameId||'');
+  if(!['neon-snake-battle','star-imposter'].includes(gameId))return res.status(400).json({error:'ゲームセッションを発行できません'});
   res.json({ticket:issueGameTicket(req.user)});
 });
 const starImposterRooms = new Map();
@@ -1235,7 +1268,7 @@ function starSetNested(obj,path,value){
   for(let i=0;i<parts.length-1;i++){ if(!cur[parts[i]] || typeof cur[parts[i]]!=='object')cur[parts[i]]={}; cur=cur[parts[i]]; }
   cur[parts[parts.length-1]]=value;
 }
-app.post('/api/games/star-imposter/rooms',auth,(req,res)=>{
+app.post('/api/games/star-imposter/rooms',starGameAuth,(req,res)=>{
   const requested=String(req.body?.code||'').trim().toUpperCase();
   let code=requested;
   if(!starRoomCodeValid(code)) {
@@ -1249,14 +1282,14 @@ app.post('/api/games/star-imposter/rooms',auth,(req,res)=>{
   starImposterRooms.set(code,roomState);
   res.json({code,room:roomState});
 });
-app.get('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+app.get('/api/games/star-imposter/rooms/:code',starGameAuth,(req,res)=>{
   const code=String(req.params.code||'').toUpperCase();
   if(!starRoomCodeValid(code))return res.status(400).json({error:'ルームコードが不正です'});
   const room=starGetRoom(code);
   if(!room)return res.status(404).json({error:'そのルームコードの部屋が見つかりません'});
   res.json({room});
 });
-app.patch('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+app.patch('/api/games/star-imposter/rooms/:code',starGameAuth,(req,res)=>{
   const code=String(req.params.code||'').toUpperCase();
   const room=starGetRoom(code);
   if(!room)return res.status(404).json({error:'そのルームは終了しています'});
@@ -1267,7 +1300,7 @@ app.patch('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
   starImposterRooms.set(code,room);
   res.json({room});
 });
-app.delete('/api/games/star-imposter/rooms/:code',auth,(req,res)=>{
+app.delete('/api/games/star-imposter/rooms/:code',starGameAuth,(req,res)=>{
   const code=String(req.params.code||'').toUpperCase();
   starImposterRooms.delete(code);
   res.json({ok:true});
