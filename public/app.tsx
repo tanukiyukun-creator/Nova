@@ -96,9 +96,25 @@ const apiRequest = async (path, options = {}) => {
   const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
   const token = getApiToken();
   if (token) headers.Authorization = `Bearer ${token}`;
-  const response = await fetch(path, { ...options, credentials: 'include', headers });
+
+  let response = await fetch(path, { ...options, credentials: 'include', headers });
   let body = null;
   try { body = await response.json(); } catch {}
+
+  // ローカルに古いAPIトークンが残っていても、現在のログインCookieを優先して復旧する。
+  if (response.status === 401 && token) {
+    try {
+      const cookieHeaders = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      response = await fetch(path, { ...options, credentials: 'include', headers: cookieHeaders });
+      body = null;
+      try { body = await response.json(); } catch {}
+      if (response.ok) {
+        try { localStorage.removeItem(API_TOKEN_KEY); } catch {}
+        return body;
+      }
+    } catch {}
+  }
+
   if (!response.ok) throw new Error(body?.error || `API request failed: ${response.status}`);
   return body;
 };
@@ -695,32 +711,12 @@ function App() {
 
     if (game.id === 'neon-snake-battle' || game.id === 'star-imposter') {
       try {
-        let session;
-        try {
-          session = await apiRequest('/api/games/session', {
-            method: 'POST',
-            body: JSON.stringify({ gameId: game.id }),
-          });
-        } catch (firstError) {
-          if (!currentUser?.password) throw firstError;
-          const login = await apiRequest('/api/login', {
-            method: 'POST',
-            body: JSON.stringify({
-              schoolName: currentUser.school,
-              grade: currentUser.grade,
-              className: currentUser.className,
-              attendanceNo: String(currentUser.attendanceNumber || ''),
-              lastName: currentUser.lastName,
-              firstName: currentUser.firstName,
-              password: currentUser.password,
-            }),
-          });
-          if (login?.token) setApiToken(login.token);
-          session = await apiRequest('/api/games/session', {
-            method: 'POST',
-            body: JSON.stringify({ gameId: game.id }),
-          });
-        }
+        // すでにNovaへログイン済みなので、ゲーム起動時に学校名・氏名・パスワードを再入力させない。
+        // 現在のBearerトークンが古い場合は apiRequest がHttpOnlyログインCookieへ自動フォールバックする。
+        const session = await apiRequest('/api/games/session', {
+          method: 'POST',
+          body: JSON.stringify({ gameId: game.id }),
+        });
         const url = new URL(game.path, window.location.origin);
         if (session?.ticket) url.searchParams.set('gameTicket', session.ticket);
         window.location.href = url.toString();
