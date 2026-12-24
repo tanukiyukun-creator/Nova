@@ -1387,72 +1387,14 @@ function App() {
             return;
           }
         }
-      } catch {
-        // 既存のローカル互換ログインへフォールバック
-      }
-
-      const matchedMember = classmates.find(
-        (m) =>
-          Number(m.number) === num &&
-          m.status === 'active' &&
-          (m.school || '山村学園高校') === loginSchool &&
-          (m.grade || '1年') === loginGrade &&
-          (m.className || '5組') === loginClassName
-      );
-
-      const isTaniriLogin =
-        loginSchool === '山村学園高校' &&
-        loginGrade === SUPER_ADMIN_CREDENTIALS.grade &&
-        loginClassName === SUPER_ADMIN_CREDENTIALS.className &&
-        num === SUPER_ADMIN_CREDENTIALS.attendanceNumber &&
-        SUPER_ADMIN_CREDENTIALS.passwords.includes(loginPassword.trim());
-
-      if (isTaniriLogin) {
-        const superUser = {
-          ...INITIAL_USER,
-          password: loginPassword.trim(),
-          roles: ['SUPER_ADMIN', 'CLASS_ADMIN'],
-        };
-        setCurrentUser(superUser);
-        setIsAuthenticated(true);
-        setLoginPassword('');
-        showToast('SUPER_ADMIN（1年5組 25番 谷利 優樹）としてログインしました');
+      } catch (error) {
+        // ローカルのclassmatesや固定資格情報へのフォールバックは行わない。
+        // それを許すと「画面上はログイン済み」なのにサーバーからは未認証、
+        // という状態になり、ゲーム起動時だけ認証エラーになる。
+        setApiToken('');
+        showToast(error?.message || 'サーバーにログインできませんでした。もう一度お試しください', 'error');
         return;
       }
-
-      if (matchedMember && (!matchedMember.password || matchedMember.password === loginPassword.trim())) {
-        const [lastName, ...rest] = matchedMember.name.split(/\s+/);
-        const firstName = rest.join(' ') || '';
-        const nextRoles = isSuperAdminAccount({
-          attendanceNumber: matchedMember.number,
-          grade: matchedMember.grade || loginGrade,
-          className: matchedMember.className || loginClassName,
-          lastName,
-          firstName,
-        })
-          ? Array.from(new Set(['SUPER_ADMIN', 'CLASS_ADMIN', ...(matchedMember.roles || [])]))
-          : matchedMember.roles || [];
-
-        setCurrentUser({
-          id: matchedMember.id,
-          school: matchedMember.school || loginSchool,
-          grade: matchedMember.grade || loginGrade,
-          className: matchedMember.className || loginClassName,
-          attendanceNumber: matchedMember.number,
-          lastName: lastName || matchedMember.name,
-          firstName,
-          password: loginPassword.trim(),
-          roles: nextRoles,
-          avatarText: (lastName || matchedMember.name).slice(0, 1),
-        });
-        setIsAuthenticated(true);
-        setLoginPassword('');
-        setActiveTab('home');
-        showToast(`${matchedMember.name}さんとしてログインしました`);
-        return;
-      }
-
-      showToast('所属クラス・出席番号またはパスワードが一致しません', 'error');
     } catch (error) {
       console.error('NOVA_LOGIN_ERROR', error);
       showToast('ログイン処理でエラーが発生しました。画面を再読み込みしてください。', 'error');
