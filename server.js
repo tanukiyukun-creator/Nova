@@ -269,7 +269,7 @@ function getAuthTokenFromRequest(req){
   // localStorageに古いAPIトークンが残っていても、それで有効なログインを
   // 上書きして「認証が必要です」になるのを防ぐ。
   const raw=String(req.headers.cookie||'');
-  const match=raw.match(/(?:^|;\\s*)nova_session=([^;]+)/);
+  const match=raw.match(/(?:^|;\s*)nova_session=([^;]+)/);
   if(match){
     const cookieToken=decodeURIComponent(match[1]);
     if(cookieToken)return cookieToken;
