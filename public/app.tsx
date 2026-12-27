@@ -1868,22 +1868,12 @@ function App() {
     let cancelled = false;
 
     const loginAndGetAdminUsers = async () => {
-      const login = await apiRequest('/api/login', {
-        method: 'POST',
-        body: JSON.stringify({
-          schoolName: currentUser.school,
-          grade: String(currentUser.grade || '').replace(/年$/, ''),
-          className: currentUser.className,
-          attendanceNo: String(currentUser.attendanceNumber || ''),
-          lastName: currentUser.lastName,
-          firstName: currentUser.firstName,
-          password: currentUser.password,
-        }),
-      });
-      if (!login?.token) throw new Error('ログイン応答に認証トークンがありません');
-      setApiToken(login.token);
-      if (login.user) {
-        setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(login.user), password: prev.password }));
+      // すでにNovaへログイン済みなら、管理者パネルを開くために
+      // 学校名・氏名・パスワードをもう一度送信しない。
+      // 現在のセッションCookie/APIトークンで本人確認し、そのまま一覧を取得する。
+      const me = await apiRequest('/api/me');
+      if (me) {
+        setCurrentUser((prev) => ({ ...prev, ...apiUserToLocal(me), password: prev.password }));
       }
       return apiRequest('/api/school/users');
     };
