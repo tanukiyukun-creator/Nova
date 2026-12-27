@@ -497,21 +497,27 @@ app.post('/api/login',async(req,res)=>{
     });
     // 氏名＋学校が一致する候補を最優先。重複した出席番号があっても
     // 別人アカウントへログインしてしまわないようにする。
-    const ownerCandidate=candidates.find(x=>{
+    // 重複アカウントが過去に存在しても、先頭の古いアカウントを
+    // 無条件に選ばない。入力されたパスワードが一致する候補を優先する。
+    // 特にSUPER_ADMIN所有者の重複アカウントでは、これが「正しいパスワードなのに
+    // 学校名・氏名・パスワードを確認してください」になる原因だった。
+    const ownerCandidates=candidates.filter(x=>{
       const school=normalizeAdminIdentity(x.schoolName);
       const last=normalizeAdminIdentity(x.lastName);
       const first=normalizeAdminIdentity(x.firstName);
       return school.includes('山村学園')&&last==='谷利'&&first==='優樹';
     });
-    const u=ownerCandidate||candidates.find(x=>{
+    const nameCandidates=candidates.filter(x=>{
       const xLast=normalizeLoginText(x.lastName),xFirst=normalizeLoginText(x.firstName);
       return lastName&&firstName&&xLast===lastName&&xFirst===firstName;
-    })||candidates[0];
+    });
+    const orderedCandidates=[...new Set([...ownerCandidates,...nameCandidates,...candidates])];
+    const inputPassword=String(req.body.password||'');
+    const u=orderedCandidates.find(x=>!x.banned&&safeVerify(inputPassword,x.passwordHash));
     if(!u)return res.status(401).json({error:'学校名・氏名・パスワードを確認してください'});
     ensureUserSchoolIdentity(db,u);
     ensureSuperAdminOwner(u,db);
     if(u.banned)return res.status(401).json({error:'このアカウントは利用停止中です'});
-    if(!safeVerify(req.body.password,u.passwordHash))return res.status(401).json({error:'学校名・氏名・パスワードを確認してください'});
     const sessionToken=token(u);
     setSessionCookie(res,u);
     res.json({token:sessionToken,user:pub(u)});
