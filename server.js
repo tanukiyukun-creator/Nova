@@ -265,11 +265,17 @@ function hash(p,s=crypto.randomBytes(16).toString('hex')){return `${s}:${crypto.
 function verify(p,h){const [s,x]=h.split(':'); return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,64))}
 function token(u){const raw=JSON.stringify({id:u.id,exp:Date.now()+1000*60*60*24*30}); const b=Buffer.from(raw).toString('base64url'); const sig=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url'); return b+'.'+sig}
 function getAuthTokenFromRequest(req){
-  const headerToken=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
-  if(headerToken)return headerToken;
+  // ブラウザのHttpOnlyセッションCookieを最優先する。
+  // localStorageに古いAPIトークンが残っていても、それで有効なログインを
+  // 上書きして「認証が必要です」になるのを防ぐ。
   const raw=String(req.headers.cookie||'');
   const match=raw.match(/(?:^|;\\s*)nova_session=([^;]+)/);
-  return match?decodeURIComponent(match[1]):'';
+  if(match){
+    const cookieToken=decodeURIComponent(match[1]);
+    if(cookieToken)return cookieToken;
+  }
+  const headerToken=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'').trim();
+  return headerToken;
 }
 function setSessionCookie(res,u){
   const value=encodeURIComponent(token(u));
