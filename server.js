@@ -1395,7 +1395,18 @@ wss.on('connection',(ws,req)=>{
   ws.on('close',()=>{snakeRemoveFromQueue(u.id);snakeLeaveRoom(u.id,'disconnected');if(wsUsers.get(String(u.id))===ws)wsUsers.delete(String(u.id))});
 });
 
-// ゲームHTMLは静的ファイルとして必ずHTML MIMEで配信する。\n// 環境によって .html がプレーンテキスト扱いされるのを防ぐ。\napp.get('/games/:gameFile', (req,res,next) => {\n  const file = String(req.params.gameFile || '');\n  if (!/^[A-Za-z0-9._-]+\\.html$/.test(file)) return next();\n  const gamePath = path.join(__dirname, 'public', 'games', file);\n  if (!fs.existsSync(gamePath)) return next();\n  res.type('html');\n  res.sendFile(gamePath);\n});\n\napp.use(express.static(path.join(__dirname,'public')));
+// ゲームHTMLは静的ファイルとして必ずHTML MIMEで配信する。
+ // 環境によって .html がプレーンテキスト扱いされるのを防ぐ。
+app.get('/games/:gameFile', (req,res,next) => {
+  const file = String(req.params.gameFile || '');
+  if (!/^[A-Za-z0-9._-]+\.html$/.test(file)) return next();
+  const gamePath = path.join(__dirname, 'public', 'games', file);
+  if (!fs.existsSync(gamePath)) return next();
+  res.type('html');
+  res.sendFile(gamePath);
+});
+
+app.use(express.static(path.join(__dirname,'public')));
 
 const PORT=Number(process.env.PORT||3000);
 server.listen(PORT,'0.0.0.0',()=>console.log('NOVA_SERVER_LISTENING',PORT));
