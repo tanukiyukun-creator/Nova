@@ -19,7 +19,9 @@
   })));
   const b=Uint8Array.from(atob(parts.join('')),c=>c.charCodeAt(0));
   const stream=new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'));
-  const source=await new Response(stream).text();
+  let source=await new Response(stream).text();
+  const novaNav=`<style id="nova-sniper-nav-final">#nova-sniper-nav{position:fixed!important;top:10px!important;left:50%!important;transform:translateX(-50%)!important;z-index:2147483647!important;display:flex!important;align-items:center!important;pointer-events:auto!important}#nova-sniper-nav button{appearance:none;border:1px solid rgba(255,255,255,.28);background:rgba(10,10,16,.82);backdrop-filter:blur(8px);color:#fff;border-radius:10px;padding:8px 14px;font:600 14px/1 system-ui,sans-serif;cursor:pointer;box-shadow:0 4px 18px rgba(0,0,0,.35)}@media(max-width:600px){#nova-sniper-nav{top:8px!important}#nova-sniper-nav button{padding:7px 11px;font-size:13px}}</style><div id="nova-sniper-nav"><button type="button" onclick="location.href='/'">← Novaに戻る</button></div>`;
+  source += novaNav;
   document.open();
   document.write(source);
   document.close();
