@@ -518,8 +518,8 @@ const GAME_CATALOG = [
     genre: 'シューティング',
     description: 'ターゲットを狙って撃つスナイパーゲーム。PC・スマホ・iPadに対応。',
     status: 'available',
-    path: '/games/sniper-target.html?v=20261231-1',
-    preview: '/games/sniper-target.html?v=20261231-1',
+    path: '/games/sniper-target.html?v=20261231-2',
+    preview: '/games/sniper-target.html?v=20261231-2',
   },
   {
     id: 'punipuni-snowball',
