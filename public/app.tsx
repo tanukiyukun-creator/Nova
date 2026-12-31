@@ -511,6 +511,16 @@ const GAME_CATALOG = [
     path: '/games/rhythm-game.html?v=20261221-3',
     preview: '/games/rhythm-game.html?v=20261221-3',
   },
+  {
+    id: 'punipuni-snowball',
+    title: 'ぷにぷにスクイーズ＆雪玉',
+    subtitle: 'PUNIPUNI SQUEEZE & SNOWBALL',
+    genre: 'カジュアル',
+    description: '背景を引っ張って雪玉を投げたり、スライムを押したり投げたりして遊ぶカジュアルゲーム。',
+    status: 'available',
+    path: '/games/punipuni-snowball.html?v=20261231-1',
+    preview: '/games/punipuni-snowball.html?v=20261231-1',
+  },
 ];
 
 const INITIAL_FRIEND_REQUESTS = [];
