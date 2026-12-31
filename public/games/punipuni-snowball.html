@@ -1,13 +1,968 @@
-ぷにぷにスクイーズ＆雪玉
-❄️ ぷにぷにスクイーズ＆雪玉
-背景を引っ張って雪玉を投げよう！スライムは押したり投げたりできます
-❄️ 雪玉: 0
-ピーチ
-ソーダ
-メロン
-❄️ 雪玉を降らせる
-全クリア
-傾きセンサーON
-水平に戻す
-左右の傾き: 0°
-前後の傾き: 0°
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>ぷにぷにスクイーズ＆雪玉</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      height: 100vh;
+      height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      /* 冬らしいパステルグラデーション背景 */
+      background: linear-gradient(135deg, #e0f2fe 0%, #ede9fe 50%, #fce7f3 100%);
+      font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif;
+      overflow: hidden;
+    }
+
+    .header {
+      text-align: center;
+      margin-top: 2px;
+    }
+
+    h1 {
+      color: #334155;
+      font-size: 1.25rem;
+      margin: 0 0 4px 0;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .hint {
+      color: #64748b;
+      font-size: 0.78rem;
+      margin: 0;
+    }
+
+    /* 中央のガラスモーフィズム・ステージ */
+    .stage {
+      width: 100%;
+      max-width: 560px;
+      flex: 1;
+      min-height: 260px;
+      margin: 10px 0;
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(255, 255, 255, 0.85);
+      border-radius: 28px;
+      box-shadow:
+        inset 0 4px 20px rgba(148, 163, 184, 0.14),
+        0 12px 32px rgba(100, 116, 139, 0.12);
+      position: relative;
+      overflow: hidden;
+      cursor: crosshair;
+    }
+
+    /* 雪玉の軌道・雪の粒を描くキャンバス */
+    #fxCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+
+    /* ステージ右上の雪玉カウントバッジ */
+    .stage-badge {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      background: rgba(255, 255, 255, 0.78);
+      color: #475569;
+      font-size: 0.75rem;
+      font-weight: bold;
+      padding: 5px 12px;
+      border-radius: 999px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    /* スライム本体（直径110px） */
+    #slime {
+      width: 110px;
+      height: 110px;
+      background: radial-gradient(circle at 35% 30%, #ff9a9e 0%, #fecfef 45%, #f68084 100%);
+      border-radius: 50% 50% 45% 45% / 55% 55% 40% 40%;
+      box-shadow:
+        inset -8px -12px 20px rgba(214, 70, 95, 0.35),
+        inset 12px 12px 20px rgba(255, 255, 255, 0.75),
+        0 14px 24px rgba(0, 0, 0, 0.14);
+      cursor: grab;
+      position: absolute;
+      left: 0;
+      top: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      will-change: transform, border-radius;
+      z-index: 3;
+    }
+
+    #slime:active {
+      cursor: grabbing;
+    }
+
+    /* 光沢のハイライト */
+    #slime::before {
+      content: '';
+      position: absolute;
+      top: 15px;
+      left: 24px;
+      width: 28px;
+      height: 15px;
+      background: rgba(255, 255, 255, 0.68);
+      border-radius: 50%;
+      transform: rotate(-25deg);
+      pointer-events: none;
+    }
+
+    /* 可愛い顔（目と口） */
+    .face {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-top: 8px;
+      pointer-events: none;
+    }
+
+    .eyes {
+      display: flex;
+      gap: 20px;
+    }
+
+    .eye {
+      width: 10px;
+      height: 13px;
+      background: #4a3b3c;
+      border-radius: 50%;
+      position: relative;
+      transition: transform 0.1s;
+    }
+
+    .eye::after {
+      content: '';
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 4px;
+      height: 4px;
+      background: #fff;
+      border-radius: 50%;
+    }
+
+    /* びっくり口（雪玉が当たったときに表示） */
+    .mouth {
+      width: 10px;
+      height: 0px;
+      margin-top: 4px;
+      border-radius: 50%;
+      background: #d6465f;
+      opacity: 0;
+      transition: all 0.12s ease;
+    }
+
+    /* 押しつぶし中は目を細める */
+    #slime.squished .eye {
+      transform: scaleY(0.2);
+    }
+
+    /* 雪玉ヒット時のびっくり顔 */
+    #slime.surprised .eye {
+      transform: scale(1.25, 0.65);
+    }
+
+    #slime.surprised .mouth {
+      height: 8px;
+      opacity: 0.85;
+    }
+
+    /* 下部のガラスモーフィズム・コントロールパネル */
+    .panel {
+      width: 100%;
+      max-width: 560px;
+      background: rgba(255, 255, 255, 0.72);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 22px;
+      padding: 12px 14px;
+      box-shadow: 0 8px 24px rgba(100, 116, 139, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 7px;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 8px 13px;
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.92);
+      color: #334155;
+      font-size: 0.8rem;
+      font-weight: bold;
+      box-shadow: 0 3px 8px rgba(100, 116, 139, 0.1);
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s, color 0.2s;
+    }
+
+    button:active {
+      transform: scale(0.94);
+    }
+
+    button.sensor-btn {
+      background: #475569;
+      color: #ffffff;
+      border-color: #475569;
+    }
+
+    button.sensor-btn.active {
+      background: #0ea5e9;
+      border-color: #0ea5e9;
+    }
+
+    button.snow-btn {
+      background: linear-gradient(135deg, #bae6fd 0%, #e0f2fe 100%);
+      color: #0369a1;
+    }
+
+    .sliders {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      font-size: 0.74rem;
+      color: #475569;
+    }
+
+    .slider-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      cursor: pointer;
+      accent-color: #0ea5e9;
+    }
+
+    /* カスタムメッセージバナー（alertの代替） */
+    #toast {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(30, 41, 59, 0.92);
+      color: #ffffff;
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 100;
+      text-align: center;
+      max-width: 90vw;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 通知用メッセージボックス -->
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 上部タイトルと操作ヒント -->
+  <div class="header">
+    <h1>❄️ ぷにぷにスクイーズ＆雪玉</h1>
+    <p class="hint">背景を引っ張って雪玉を投げよう！スライムは押したり投げたりできます</p>
+  </div>
+
+  <!-- スライムと雪玉が動くステージ -->
+  <div class="stage" id="stage">
+    <div class="stage-badge" id="snowCount">❄️ 雪玉: 0</div>
+    <canvas id="fxCanvas"></canvas>
+    <div id="slime" aria-label="ぷにぷにスライム">
+      <div class="face">
+        <div class="eyes">
+          <div class="eye"></div>
+          <div class="eye"></div>
+        </div>
+        <div class="mouth"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 下部コントロールパネル -->
+  <div class="panel">
+    <div class="controls">
+      <button onclick="changeColor('#ff9a9e', '#fecfef', '#f68084')">ピーチ</button>
+      <button onclick="changeColor('#a1c4fd', '#c2e9fb', '#66a6ff')">ソーダ</button>
+      <button onclick="changeColor('#d4fc79', '#96e6a1', '#5ee7df')">メロン</button>
+      <button class="snow-btn" onclick="snowShower()">❄️ 雪玉を降らせる</button>
+      <button onclick="clearSnow()">全クリア</button>
+      <button id="sensorBtn" class="sensor-btn" onclick="toggleSensor()">傾きセンサーON</button>
+      <button onclick="resetTilt()">水平に戻す</button>
+    </div>
+
+    <div class="sliders">
+      <label class="slider-group">
+        <span>左右の傾き: <strong id="tiltXVal">0</strong>°</span>
+        <input type="range" id="tiltX" min="-45" max="45" value="0">
+      </label>
+      <label class="slider-group">
+        <span>前後の傾き: <strong id="tiltYVal">0</strong>°</span>
+        <input type="range" id="tiltY" min="-45" max="45" value="0">
+      </label>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const fxCanvas = document.getElementById('fxCanvas');
+    const ctx = fxCanvas.getContext('2d');
+    const slime = document.getElementById('slime');
+    const snowCountEl = document.getElementById('snowCount');
+    const tiltXSlider = document.getElementById('tiltX');
+    const tiltYSlider = document.getElementById('tiltY');
+    const tiltXVal = document.getElementById('tiltXVal');
+    const tiltYVal = document.getElementById('tiltYVal');
+    const sensorBtn = document.getElementById('sensorBtn');
+    const toast = document.getElementById('toast');
+
+    // スライムの状態
+    const size = 110;
+    const slimeRadius = size / 2;
+    let x = 0;
+    let y = 0;
+    let vx = 0;
+    let vy = 0;
+    let gravityX = 0;
+    let gravityY = 0;
+    let isDraggingSlime = false;
+    let dragOffsetX = 0;
+    let dragOffsetY = 0;
+    let lastPointerX = 0;
+    let lastPointerY = 0;
+    let sensorEnabled = false;
+    let scaleX = 1;
+    let scaleY = 1;
+    let toastTimer = null;
+    let surpriseTimer = null;
+
+    // 雪玉とエイム（引っ張り狙い）と雪の粒（パーティクル）
+    let snowballs = [];
+    let particles = [];
+    let isAiming = false;
+    let aimStart = { x: 0, y: 0 };
+    let aimCurrent = { x: 0, y: 0 };
+    let stageWidth = 0;
+    let stageHeight = 0;
+
+    // 画面上部に一時メッセージを表示（alertの代わり）
+    function showToast(message) {
+      toast.textContent = message;
+      toast.classList.add('show');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 2800);
+    }
+
+    // 対応端末で軽くバイブレーションを実行
+    function triggerVibrate(ms) {
+      try {
+        if (navigator && typeof navigator.vibrate === 'function') {
+          navigator.vibrate(ms);
+        }
+      } catch (e) {
+        // 非対応環境では無視
+      }
+    }
+
+    // キャンバスとステージサイズを同期
+    function resizeCanvas() {
+      const rect = stage.getBoundingClientRect();
+      stageWidth = rect.width;
+      stageHeight = rect.height;
+      const dpr = window.devicePixelRatio || 1;
+      fxCanvas.width = Math.max(1, Math.floor(stageWidth * dpr));
+      fxCanvas.height = Math.max(1, Math.floor(stageHeight * dpr));
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const maxX = Math.max(0, stageWidth - size);
+      const maxY = Math.max(0, stageHeight - size);
+      x = Math.min(Math.max(0, x), maxX);
+      y = Math.min(Math.max(0, y), maxY);
+    }
+
+    function centerSlime() {
+      resizeCanvas();
+      x = Math.max(0, (stageWidth - size) / 2);
+      y = Math.max(0, (stageHeight - size) / 2);
+    }
+
+    centerSlime();
+    window.addEventListener('resize', resizeCanvas);
+
+    // 傾き角度(-45〜45°)から重力を更新
+    function updateGravityFromDeg(degX, degY) {
+      tiltXVal.textContent = Math.round(degX);
+      tiltYVal.textContent = Math.round(degY);
+      gravityX = (degX / 45) * 0.9;
+      gravityY = (degY / 45) * 0.9;
+    }
+
+    tiltXSlider.addEventListener('input', () => {
+      updateGravityFromDeg(Number(tiltXSlider.value), Number(tiltYSlider.value));
+    });
+
+    tiltYSlider.addEventListener('input', () => {
+      updateGravityFromDeg(Number(tiltXSlider.value), Number(tiltYSlider.value));
+    });
+
+    function resetTilt() {
+      tiltXSlider.value = 0;
+      tiltYSlider.value = 0;
+      updateGravityFromDeg(0, 0);
+    }
+
+    // キーボード矢印キー対応
+    window.addEventListener('keydown', (e) => {
+      let tx = Number(tiltXSlider.value);
+      let ty = Number(tiltYSlider.value);
+      const step = 5;
+      if (e.key === 'ArrowLeft') tx = Math.max(-45, tx - step);
+      else if (e.key === 'ArrowRight') tx = Math.min(45, tx + step);
+      else if (e.key === 'ArrowUp') ty = Math.max(-45, ty - step);
+      else if (e.key === 'ArrowDown') ty = Math.min(45, ty + step);
+      else return;
+      tiltXSlider.value = tx;
+      tiltYSlider.value = ty;
+      updateGravityFromDeg(tx, ty);
+    });
+
+    // iPad等の画面の向き（縦・横）に合わせてセンサーの軸を自動補正
+    function getOrientationAngle() {
+      if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === 'number') {
+        return window.screen.orientation.angle;
+      }
+      if (typeof window.orientation === 'number') {
+        return window.orientation;
+      }
+      return 0;
+    }
+
+    function handleOrientation(event) {
+      if (!sensorEnabled) return;
+      const rawGamma = event.gamma || 0; // 端末の左右傾き
+      const rawBeta = event.beta || 0;   // 端末の前後傾き
+      const angle = ((getOrientationAngle() % 360) + 360) % 360;
+
+      let degX = rawGamma;
+      let degY = rawBeta;
+
+      if (angle === 90) {
+        degX = rawBeta;
+        degY = -rawGamma;
+      } else if (angle === 180) {
+        degX = -rawGamma;
+        degY = -rawBeta;
+      } else if (angle === 270) {
+        degX = -rawBeta;
+        degY = rawGamma;
+      }
+
+      degX = Math.max(-45, Math.min(45, degX));
+      degY = Math.max(-45, Math.min(45, degY));
+
+      tiltXSlider.value = degX;
+      tiltYSlider.value = degY;
+      updateGravityFromDeg(degX, degY);
+    }
+
+    async function toggleSensor() {
+      if (sensorEnabled) {
+        sensorEnabled = false;
+        window.removeEventListener('deviceorientation', handleOrientation);
+        sensorBtn.textContent = '傾きセンサーON';
+        sensorBtn.classList.remove('active');
+        return;
+      }
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const response = await DeviceOrientationEvent.requestPermission();
+          if (response !== 'granted') {
+            showToast('傾きセンサーの許可が得られませんでした。下のスライダーで操作できます。');
+            return;
+          }
+        } catch (err) {
+          showToast('センサーの取得に失敗しました。下のスライダーで操作できます。');
+          return;
+        }
+      }
+
+      sensorEnabled = true;
+      window.addEventListener('deviceorientation', handleOrientation);
+      sensorBtn.textContent = '傾きセンサーON中';
+      sensorBtn.classList.add('active');
+      showToast('傾きセンサーをONにしました（iPadの縦横自動補正対応）');
+    }
+
+    // マウス・タッチ共通の座標取得
+    function getPoint(e) {
+      if (e.touches && e.touches.length > 0) {
+        return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }
+      if (e.changedTouches && e.changedTouches.length > 0) {
+        return { x: e.changedTouches[0].clientX, y: e.changedTouches[0].clientY };
+      }
+      return { x: e.clientX, y: e.clientY };
+    }
+
+    // 雪玉のカウント表示を更新
+    function updateSnowCount() {
+      snowCountEl.textContent = `❄️ 雪玉: ${snowballs.length}`;
+    }
+
+    // 雪の粒パーティクルを生成
+    function spawnSnowParticles(px, py, count, baseVx = 0, baseVy = 0) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1.5 + Math.random() * 4.5;
+        particles.push({
+          x: px,
+          y: py,
+          vx: baseVx * 0.25 + Math.cos(angle) * speed,
+          vy: baseVy * 0.25 + Math.sin(angle) * speed - 1.0,
+          r: 2 + Math.random() * 3.5,
+          life: 1,
+          decay: 0.02 + Math.random() * 0.025
+        });
+      }
+    }
+
+    // スライムをびっくり顔にする
+    function triggerSlimeSurprise() {
+      slime.classList.add('surprised');
+      if (surpriseTimer) clearTimeout(surpriseTimer);
+      surpriseTimer = setTimeout(() => {
+        slime.classList.remove('surprised');
+      }, 320);
+    }
+
+    // 雪玉を1個生成
+    function spawnSnowball(px, py, svx, svy, radius) {
+      const r = radius || (14 + Math.random() * 6);
+      snowballs.push({
+        x: Math.min(Math.max(r, px), Math.max(r, stageWidth - r)),
+        y: Math.min(Math.max(r, py), Math.max(r, stageHeight - r)),
+        vx: svx,
+        vy: svy,
+        r: r,
+        bounces: 0,
+        maxBounces: 5
+      });
+      // 多すぎるときは古い雪玉を雪粒にして消す
+      if (snowballs.length > 25) {
+        const old = snowballs.shift();
+        spawnSnowParticles(old.x, old.y, 8, old.vx, old.vy);
+      }
+      updateSnowCount();
+    }
+
+    // 「雪玉を降らせる」ボタン
+    function snowShower() {
+      for (let i = 0; i < 6; i++) {
+        const rx = 24 + Math.random() * Math.max(40, stageWidth - 48);
+        const ry = 20 + Math.random() * 35;
+        const rvx = (Math.random() - 0.5) * 4;
+        const rvy = 2 + Math.random() * 4;
+        spawnSnowball(rx, ry, rvx, rvy, 13 + Math.random() * 5);
+      }
+      triggerVibrate(12);
+    }
+
+    // 「全クリア」ボタン
+    function clearSnow() {
+      for (const b of snowballs) {
+        spawnSnowParticles(b.x, b.y, 6, 0, -1);
+      }
+      snowballs = [];
+      updateSnowCount();
+    }
+
+    // スライムのドラッグ開始
+    function startDragSlime(e) {
+      e.stopPropagation();
+      const p = getPoint(e);
+      const rect = stage.getBoundingClientRect();
+      isDraggingSlime = true;
+      isAiming = false;
+      slime.classList.add('squished');
+      dragOffsetX = p.x - rect.left - x;
+      dragOffsetY = p.y - rect.top - y;
+      lastPointerX = p.x;
+      lastPointerY = p.y;
+      vx = 0;
+      vy = 0;
+      scaleX = 1.18;
+      scaleY = 0.84;
+      triggerVibrate(15);
+    }
+
+    // 背景タップで雪玉の狙い開始
+    function startAimSnow(e) {
+      if (isDraggingSlime) return;
+      const p = getPoint(e);
+      const rect = stage.getBoundingClientRect();
+      isAiming = true;
+      aimStart = { x: p.x - rect.left, y: p.y - rect.top };
+      aimCurrent = { x: aimStart.x, y: aimStart.y };
+    }
+
+    // 移動（スライムのドラッグ または 雪玉の狙い）
+    function handleMove(e) {
+      const p = getPoint(e);
+      const rect = stage.getBoundingClientRect();
+
+      if (isDraggingSlime) {
+        const maxX = Math.max(0, stageWidth - size);
+        const maxY = Math.max(0, stageHeight - size);
+        const targetX = p.x - rect.left - dragOffsetX;
+        const targetY = p.y - rect.top - dragOffsetY;
+
+        vx = (p.x - lastPointerX) * 0.6;
+        vy = (p.y - lastPointerY) * 0.6;
+        lastPointerX = p.x;
+        lastPointerY = p.y;
+
+        x = Math.min(Math.max(0, targetX), maxX);
+        y = Math.min(Math.max(0, targetY), maxY);
+      } else if (isAiming) {
+        aimCurrent = { x: p.x - rect.left, y: p.y - rect.top };
+      }
+    }
+
+    // 終了（スライムを離す または 雪玉を発射）
+    function handleEnd() {
+      if (isDraggingSlime) {
+        isDraggingSlime = false;
+        slime.classList.remove('squished');
+        scaleX = 1;
+        scaleY = 1;
+        triggerVibrate(10);
+      } else if (isAiming) {
+        isAiming = false;
+        const dx = aimStart.x - aimCurrent.x;
+        const dy = aimStart.y - aimCurrent.y;
+        const dist = Math.hypot(dx, dy);
+
+        if (dist < 10) {
+          // 軽くタップしただけならその場から少しだけ転がす
+          spawnSnowball(aimStart.x, aimStart.y, (Math.random() - 0.5) * 3, 1.5);
+        } else {
+          // パチンコのように引っ張った逆方向へ発射
+          const speedScale = 0.22;
+          const maxSpeed = 22;
+          let launchVx = dx * speedScale;
+          let launchVy = dy * speedScale;
+          const speed = Math.hypot(launchVx, launchVy);
+          if (speed > maxSpeed) {
+            launchVx = (launchVx / speed) * maxSpeed;
+            launchVy = (launchVy / speed) * maxSpeed;
+          }
+          spawnSnowball(aimStart.x, aimStart.y, launchVx, launchVy);
+        }
+        triggerVibrate(12);
+      }
+    }
+
+    slime.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      startDragSlime(e);
+    });
+    stage.addEventListener('mousedown', (e) => {
+      if (e.target === slime) return;
+      startAimSnow(e);
+    });
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleEnd);
+
+    slime.addEventListener('touchstart', startDragSlime, { passive: true });
+    stage.addEventListener('touchstart', (e) => {
+      if (e.target === slime) return;
+      startAimSnow(e);
+    }, { passive: true });
+    window.addEventListener('touchmove', handleMove, { passive: true });
+    window.addEventListener('touchend', handleEnd);
+    window.addEventListener('touchcancel', handleEnd);
+
+    // 色変更
+    function changeColor(c1, c2, c3) {
+      slime.style.background = `radial-gradient(circle at 35% 30%, ${c1} 0%, ${c2} 45%, ${c3} 100%)`;
+      scaleX = 1.15;
+      scaleY = 0.85;
+      triggerVibrate(10);
+    }
+
+    // キャンバス描画（軌道ガイド・雪玉・雪の粒）
+    function drawEffects() {
+      ctx.clearRect(0, 0, stageWidth, stageHeight);
+
+      // 狙い中の点線ガイドと待機雪玉
+      if (isAiming) {
+        const dx = aimStart.x - aimCurrent.x;
+        const dy = aimStart.y - aimCurrent.y;
+        const dist = Math.hypot(dx, dy);
+
+        // 引っ張り方向の点線
+        ctx.save();
+        ctx.beginPath();
+        ctx.setLineDash([6, 6]);
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+        ctx.lineWidth = 3;
+        ctx.moveTo(aimStart.x, aimStart.y);
+        ctx.lineTo(aimStart.x + dx * 0.9, aimStart.y + dy * 0.9);
+        ctx.stroke();
+
+        // 待機中の雪玉プレビュー
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(aimStart.x, aimStart.y, 16, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(186, 230, 253, 0.95)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 雪玉の描画
+      for (const b of snowballs) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+        const grad = ctx.createRadialGradient(
+          b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.1,
+          b.x, b.y, b.r
+        );
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.7, '#f1f5f9');
+        grad.addColorStop(1, '#bae6fd');
+        ctx.fillStyle = grad;
+        ctx.shadowColor = 'rgba(100, 116, 139, 0.22)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 4;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 雪の粒パーティクルの描画
+      for (const pt of particles) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, pt.life);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // 物理演算メインループ
+    function tick() {
+      const maxX = Math.max(0, stageWidth - size);
+      const maxY = Math.max(0, stageHeight - size);
+
+      // 1. スライムの物理演算
+      if (!isDraggingSlime) {
+        vx += gravityX;
+        vy += gravityY;
+
+        vx *= 0.985;
+        vy *= 0.985;
+
+        x += vx;
+        y += vy;
+
+        const bounce = -0.58;
+
+        if (x <= 0) {
+          x = 0;
+          if (Math.abs(vx) > 1.2) {
+            scaleX = 0.78;
+            scaleY = 1.22;
+            triggerVibrate(8);
+          }
+          vx *= bounce;
+        } else if (x >= maxX) {
+          x = maxX;
+          if (Math.abs(vx) > 1.2) {
+            scaleX = 0.78;
+            scaleY = 1.22;
+            triggerVibrate(8);
+          }
+          vx *= bounce;
+        }
+
+        if (y <= 0) {
+          y = 0;
+          if (Math.abs(vy) > 1.2) {
+            scaleX = 1.22;
+            scaleY = 0.78;
+            triggerVibrate(8);
+          }
+          vy *= bounce;
+        } else if (y >= maxY) {
+          y = maxY;
+          if (Math.abs(vy) > 1.2) {
+            scaleX = 1.22;
+            scaleY = 0.78;
+            triggerVibrate(8);
+          }
+          vy *= bounce;
+        }
+      }
+
+      // 2. 雪玉の物理演算とスライムとの衝突判定
+      const slimeCx = x + slimeRadius;
+      const slimeCy = y + slimeRadius;
+      let countChanged = false;
+
+      for (let i = snowballs.length - 1; i >= 0; i--) {
+        const b = snowballs[i];
+        b.vx += gravityX;
+        b.vy += gravityY;
+        b.vx *= 0.992;
+        b.vy *= 0.992;
+        b.x += b.vx;
+        b.y += b.vy;
+
+        // 壁との衝突
+        let hitWall = false;
+        const wallBounce = -0.62;
+        if (b.x - b.r <= 0) {
+          b.x = b.r;
+          b.vx *= wallBounce;
+          hitWall = true;
+        } else if (b.x + b.r >= stageWidth) {
+          b.x = stageWidth - b.r;
+          b.vx *= wallBounce;
+          hitWall = true;
+        }
+
+        if (b.y - b.r <= 0) {
+          b.y = b.r;
+          b.vy *= wallBounce;
+          hitWall = true;
+        } else if (b.y + b.r >= stageHeight) {
+          b.y = stageHeight - b.r;
+          b.vy *= wallBounce;
+          hitWall = true;
+        }
+
+        if (hitWall) {
+          b.bounces++;
+          const spd = Math.hypot(b.vx, b.vy);
+          if (spd > 6 || b.bounces >= b.maxBounces) {
+            spawnSnowParticles(b.x, b.y, 12, b.vx, b.vy);
+            snowballs.splice(i, 1);
+            countChanged = true;
+            continue;
+          }
+        }
+
+        // スライムとの衝突判定
+        const dx = b.x - slimeCx;
+        const dy = b.y - slimeCy;
+        const dist = Math.hypot(dx, dy);
+        const minDist = slimeRadius + b.r - 4;
+
+        if (dist < minDist && dist > 0.001) {
+          const nx = dx / dist;
+          const ny = dy / dist;
+          const relVx = b.vx - vx;
+          const relVy = b.vy - vy;
+          const impactSpeed = Math.hypot(relVx, relVy);
+
+          // スライムをぷるんと押しつぶして反動を与える
+          if (!isDraggingSlime) {
+            vx -= nx * Math.min(6, impactSpeed * 0.45 + 1.5);
+            vy -= ny * Math.min(6, impactSpeed * 0.45 + 1.5);
+          }
+
+          if (Math.abs(nx) > Math.abs(ny)) {
+            scaleX = 0.72;
+            scaleY = 1.28;
+          } else {
+            scaleX = 1.28;
+            scaleY = 0.72;
+          }
+
+          triggerSlimeSurprise();
+          triggerVibrate(14);
+          spawnSnowParticles(b.x - nx * b.r * 0.5, b.y - ny * b.r * 0.5, 16, b.vx, b.vy);
+
+          // 雪玉は砕けて消える
+          snowballs.splice(i, 1);
+          countChanged = true;
+        }
+      }
+
+      if (countChanged) updateSnowCount();
+
+      // 3. 雪の粒パーティクルの更新
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.vx += gravityX * 0.25;
+        pt.vy += gravityY * 0.25 + 0.08;
+        pt.x += pt.vx;
+        pt.y += pt.vy;
+        pt.life -= pt.decay;
+        if (pt.life <= 0) particles.splice(i, 1);
+      }
+
+      // 4. スライムの弾性補間と描画更新
+      scaleX += (1 - scaleX) * 0.16;
+      scaleY += (1 - scaleY) * 0.16;
+      slime.style.transform = `translate3d(${x}px, ${y}px, 0) scale(${scaleX.toFixed(3)}, ${scaleY.toFixed(3)})`;
+
+      drawEffects();
+      requestAnimationFrame(tick);
+    }
+
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>
