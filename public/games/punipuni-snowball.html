@@ -1,13 +1,83 @@
-ぷにぷにスクイーズ＆雪玉
-❄️ ぷにぷにスクイーズ＆雪玉
-背景を引っ張って雪玉を投げよう！スライムは押したり投げたりできます
-❄️ 雪玉: 0
-ピーチ
-ソーダ
-メロン
-❄️ 雪玉を降らせる
-全クリア
-傾きセンサーON
-水平に戻す
-左右の傾き: 0°
-前後の傾き: 0°
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ぷにぷにスクイーズ＆雪玉</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#bfe8ff;color:#123}
+body{touch-action:none}
+#game{position:fixed;inset:0;display:block;background:linear-gradient(#8fd7ff 0%,#dff6ff 65%,#fff 100%)}
+.ui{position:fixed;z-index:5;left:12px;right:12px;top:10px;display:flex;gap:8px;align-items:center;justify-content:space-between;pointer-events:none}
+.panel{background:rgba(255,255,255,.78);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.9);border-radius:16px;padding:9px 13px;box-shadow:0 6px 20px #589bc933;font-weight:800}
+button,select{pointer-events:auto;border:0;border-radius:14px;padding:10px 13px;background:#fff;color:#245;box-shadow:0 4px 14px #589bc933;font-weight:800;font-size:14px}
+button:active{transform:scale(.96)}
+#tools{position:fixed;z-index:6;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:min(96vw,720px)}
+#hint{position:fixed;z-index:4;left:50%;top:74px;transform:translateX(-50%);width:min(92vw,600px);text-align:center;background:#ffffffa8;border-radius:999px;padding:8px 14px;font-weight:700;pointer-events:none}
+#toast{position:fixed;z-index:10;left:50%;bottom:88px;transform:translateX(-50%);padding:10px 16px;background:#163b58e8;color:white;border-radius:999px;opacity:0;transition:.2s;pointer-events:none}
+#toast.show{opacity:1}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div class="ui">
+  <div class="panel">❄️ 雪玉: <span id="count">0</span></div>
+  <div class="panel"><select id="slime"><option value="peach">🍑 ピーチ</option><option value="soda">🩵 ソーダ</option><option value="melon">🍈 メロン</option></select></div>
+</div>
+<div id="hint">画面をドラッグして雪玉を投げよう！ スライムは押すとぷにぷに動きます。</div>
+<div id="tools">
+  <button id="snow">❄️ 雪玉を降らせる</button>
+  <button id="clear">全クリア</button>
+  <button id="tilt">📱 傾きセンサーON</button>
+  <button id="reset">水平に戻す</button>
+</div>
+<div id="toast"></div>
+<script>
+const c=document.getElementById('game'),ctx=c.getContext('2d'),countEl=document.getElementById('count'),slimeSel=document.getElementById('slime'),toast=document.getElementById('toast');
+let W=innerWidth,H=innerHeight,dpr=Math.min(devicePixelRatio||1,2),snowballs=[],flakes=[],drag=null,score=0,tiltX=0,tiltY=0,tiltOn=false;
+const slime={x:W*.5,y:H*.58,r:58,vx:0,vy:0};
+function resize(){W=innerWidth;H=innerHeight;dpr=Math.min(devicePixelRatio||1,2);c.width=W*dpr;c.height=H*dpr;c.style.width=W+'px';c.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);slime.x=Math.min(Math.max(slime.x,70),W-70);slime.y=Math.min(Math.max(slime.y,150),H-110)}addEventListener('resize',resize);resize();
+function toastMsg(t){toast.textContent=t;toast.classList.add('show');clearTimeout(toastMsg.t);toastMsg.t=setTimeout(()=>toast.classList.remove('show'),1300)}
+function color(){return slimeSel.value==='peach'?'#ff9fae':slimeSel.value==='soda'?'#8ddcff':'#9ee7a0'}
+function snow(){for(let i=0;i<24;i++)flakes.push({x:Math.random()*W,y:-20-Math.random()*H*.3,r:2+Math.random()*4,vy:1+Math.random()*2.5,vx:(Math.random()-.5)*.8});toastMsg('雪が降ってきた！')}
+function clearAll(){snowballs=[];flakes=[];score=0;countEl.textContent=score}
+document.getElementById('snow').onclick=snow;document.getElementById('clear').onclick=clearAll;
+document.getElementById('reset').onclick=()=>{tiltX=tiltY=0;toastMsg('端末を水平に戻しました')}
+document.getElementById('tilt').onclick=async()=>{
+ if(!window.DeviceOrientationEvent){toastMsg('この端末は傾きセンサーに対応していません');return}
+ try{if(DeviceOrientationEvent.requestPermission){const p=await DeviceOrientationEvent.requestPermission();if(p!=='granted')throw 0}
+ addEventListener('deviceorientation',e=>{tiltX=Math.max(-1,Math.min(1,(e.gamma||0)/30));tiltY=Math.max(-1,Math.min(1,(e.beta||0)/30));},true);tiltOn=true;toastMsg('傾きセンサーをONにしました')}catch(e){toastMsg('センサーの許可が必要です')}
+};
+function pos(e){const r=c.getBoundingClientRect();return{x:(e.clientX??e.touches?.[0]?.clientX)-r.left,y:(e.clientY??e.touches?.[0]?.clientY)-r.top}}
+function down(e){e.preventDefault();const p=pos(e);const dx=p.x-slime.x,dy=p.y-slime.y;if(Math.hypot(dx,dy)<slime.r+12){drag={x:p.x,y:p.y};slime.vx=slime.vy=0}else{drag={x:p.x,y:p.y,throwing:true}}}
+function move(e){if(!drag)return;const p=pos(e);if(!drag.throwing&&Math.hypot(p.x-slime.x,p.y-slime.y)<slime.r*1.8){slime.vx=(p.x-slime.x)*.22;slime.vy=(p.y-slime.y)*.22}else if(drag.throwing){drag.x=p.x;drag.y=p.y}}
+function up(e){if(!drag)return;const p=pos(e);if(drag.throwing){const sx=drag.x,sy=drag.y;const dx=p.x-sx,dy=p.y-sy;snowballs.push({x:sx,y:sy,vx:dx*.11,vy:dy*.11,r:12});score++;countEl.textContent=score}else{slime.vx=(p.x-slime.x)*.08;slime.vy=(p.y-slime.y)*.08}drag=null}
+c.addEventListener('pointerdown',down);c.addEventListener('pointermove',move);addEventListener('pointerup',up);
+function draw(){
+ ctx.clearRect(0,0,W,H);
+ // hills
+ ctx.fillStyle='#d8f5ff';ctx.beginPath();ctx.moveTo(0,H*.48);ctx.quadraticCurveTo(W*.2,H*.28,W*.43,H*.49);ctx.quadraticCurveTo(W*.7,H*.22,W,H*.48);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.moveTo(0,H*.68);ctx.quadraticCurveTo(W*.22,H*.56,W*.45,H*.7);ctx.quadraticCurveTo(W*.72,H*.53,W,H*.68);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+ // flakes
+ flakes.forEach(f=>{ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(f.x,f.y,f.r,0,Math.PI*2);ctx.fill()});
+ // snowballs
+ snowballs.forEach(s=>{ctx.fillStyle='#fff';ctx.shadowColor='#79b9dc';ctx.shadowBlur=10;ctx.beginPath();ctx.arc(s.x,s.y,s.r,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0});
+ // slime shadow
+ ctx.fillStyle='#86a8b733';ctx.beginPath();ctx.ellipse(slime.x,slime.y+slime.r*.72,slime.r*1.05,18,0,0,Math.PI*2);ctx.fill();
+ // slime
+ ctx.save();ctx.translate(slime.x,slime.y);ctx.scale(1+Math.sin(performance.now()/240)*.025,1-Math.sin(performance.now()/240)*.02);
+ ctx.fillStyle=color();ctx.beginPath();ctx.moveTo(-slime.r,20);ctx.quadraticCurveTo(-slime.r*1.05,-slime.r*.55,0,-slime.r*.9);ctx.quadraticCurveTo(slime.r*1.05,-slime.r*.55,slime.r,20);ctx.quadraticCurveTo(slime.r*.75,slime.r*.75,0,slime.r*.58);ctx.quadraticCurveTo(-slime.r*.75,slime.r*.75,-slime.r,20);ctx.fill();
+ ctx.fillStyle='#ffffffaa';ctx.beginPath();ctx.ellipse(-20,-28,18,9,-.4,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#17354d';ctx.beginPath();ctx.arc(-19,-2,6,0,Math.PI*2);ctx.arc(19,-2,6,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(-17,-4,2,0,Math.PI*2);ctx.arc(21,-4,2,0,Math.PI*2);ctx.fill();ctx.restore();
+ // drag aim
+ if(drag?.throwing){ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.setLineDash([8,10]);ctx.beginPath();ctx.moveTo(drag.x,drag.y);ctx.lineTo(drag.x+(W*.5-drag.x)*.25,drag.y+(H*.58-drag.y)*.25);ctx.stroke();ctx.setLineDash([])}
+}
+let last=performance.now();function loop(t){const dt=Math.min(32,t-last);last=t;const k=dt/16;
+ flakes.forEach(f=>{f.x+=f.vx+tiltX*2;f.y+=f.vy*k+tiltY*1.5;if(f.y>H+20){f.y=-20;f.x=Math.random()*W}});
+ snowballs.forEach(s=>{s.vx*=.995;s.vy+=.16*k;s.x+=s.vx*k;s.y+=s.vy*k;if(s.x<s.r||s.x>W-s.r)s.vx*=-.8;if(s.y>H-s.r){s.y=H-s.r;s.vy*=-.45;s.vx*=.96}});
+ slime.vx+=tiltX*.7;slime.vy+=tiltY*.7;slime.vx*=.93;slime.vy*=.93;slime.x+=slime.vx*k;slime.y+=slime.vy*k;slime.x=Math.max(slime.r,Math.min(W-slime.r,slime.x));slime.y=Math.max(150,Math.min(H-100,slime.y));
+ draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);snow();
+</script>
+</body>
+</html>
