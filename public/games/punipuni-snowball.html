@@ -964,5 +964,56 @@
 
     requestAnimationFrame(tick);
   </script>
-</body>
+
+<style id="nova-game-controls">
+  #nova-game-controls{
+    position:fixed;top:12px;left:12px;right:12px;z-index:2147483647;
+    display:flex;justify-content:space-between;align-items:center;
+    pointer-events:none;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  }
+  #nova-game-controls .nova-game-control-group{display:flex;gap:8px;pointer-events:auto}
+  #nova-game-controls button{
+    appearance:none;border:1px solid rgba(255,255,255,.28);
+    background:rgba(12,18,30,.72);color:#fff;border-radius:12px;
+    padding:9px 13px;font-size:13px;font-weight:700;
+    backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    box-shadow:0 4px 18px rgba(0,0,0,.18);cursor:pointer;
+  }
+  #nova-game-controls button:active{transform:scale(.97)}
+</style>
+<div id="nova-game-controls" aria-label="Novaゲーム操作">
+  <div class="nova-game-control-group">
+    <button type="button" id="nova-game-back">← Novaに戻る</button>
+  </div>
+  <div class="nova-game-control-group">
+    <button type="button" id="nova-game-fullscreen">⛶ 全画面</button>
+  </div>
+</div>
+<script id="nova-game-controls-script">
+(function(){
+  const back=document.getElementById('nova-game-back');
+  const full=document.getElementById('nova-game-fullscreen');
+  back?.addEventListener('click',function(){
+    if(window.history.length>1) window.history.back();
+    else window.location.href='/';
+  });
+  full?.addEventListener('click',async function(){
+    try{
+      if(document.fullscreenElement){
+        await document.exitFullscreen();
+        full.textContent='⛶ 全画面';
+      }else if(document.documentElement.requestFullscreen){
+        await document.documentElement.requestFullscreen();
+        full.textContent='✕ 全画面解除';
+      }else{
+        document.body.classList.toggle('nova-force-fullscreen');
+      }
+    }catch(e){}
+  });
+  document.addEventListener('fullscreenchange',function(){
+    full.textContent=document.fullscreenElement?'✕ 全画面解除':'⛶ 全画面';
+  });
+})();
+</script>
+\n</body>
 </html>
