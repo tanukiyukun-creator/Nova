@@ -2221,8 +2221,7 @@ function App() {
                     className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
                     required
                   >
-                    <option value="">選択</option>
-                    <option value="">学年を選択</option>\n                    <option value="1年">1年</option>
+                    <option value="1年">1年</option>
                     <option value="2年">2年</option>
                     <option value="3年">3年</option>
                   </select>
