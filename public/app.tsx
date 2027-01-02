@@ -179,10 +179,10 @@ const STORAGE_VERSION = 'nova_school_platform_state_v3_real';
 const LEGACY_STORAGE_KEYS = ['nova_school_platform_state_v2'];
 
 const normalizeClassName = (value = '') => {
-  let text = String(value ?? '').trim().replace(/\\s+/g, '');
-  text = text.replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+  let text = String(value ?? '').normalize('NFKC').replace(/\s+/g, '').trim();
   if (!text) return '';
-  return text.replace(/組$/,'') + '組';
+  const numeric = text.replace(/組$/, '');
+  return /^\d+$/.test(numeric) ? numeric + '組' : text;
 };
 
 const getClassTimetableKey = (userLike) => {
