@@ -1195,7 +1195,8 @@ function App() {
     if (!showAdminPanelModal || !isSuperAdmin) return;
     let cancelled = false;
     setAdminStorageLoading(true);
-    apiRequest('/api/admin/storage')
+    apiRequest('/api/me')
+      .then(() => apiRequest('/api/admin/storage'))
       .then((data) => {
         if (!cancelled) {
           setAdminStorage(data);
