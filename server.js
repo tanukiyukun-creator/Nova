@@ -631,13 +631,18 @@ app.post('/api/login',async(req,res)=>{
     if(!schoolName||!String(req.body.password||''))return res.status(400).json({error:'学校名・ログイン情報・パスワードを入力してください'});
     const loginSchoolKey=normalizeSchoolKey(schoolName);
     const candidates=db.users.filter(x=>{
-      if(normalizeSchoolKey(x.schoolName)!==loginSchoolKey)return false;
+      const xSchoolKey=normalizeSchoolKey(x.schoolName);
       const xLast=normalizeLoginText(x.lastName);
       const xFirst=normalizeLoginText(x.firstName);
       const xDisplay=normalizeLoginText(x.displayName);
       const nameMatch=lastName&&firstName&&((xLast===lastName&&xFirst===firstName)||xDisplay===inputDisplayName);
       const numberMatch=grade&&className&&attendanceNo&&normalizeGradeName(x.grade)===grade&&normalizeClassName(x.className)===className&&String(x.attendanceNo)===attendanceNo;
-      return Boolean(nameMatch||numberMatch);
+      const schoolMatch=xSchoolKey===loginSchoolKey;
+      // 通常は学校も一致させる。山村学園のSUPER_ADMIN所有者だけは、
+      // 学校候補の表記揺れや古い候補値でログイン不能にならないよう、
+      // 学年・クラス・出席番号＋正しいパスワードで本人候補を復旧できる。
+      const ownerRecovery=normalizeAdminIdentity(x.schoolName).includes('山村学園')&&xLast==='谷利'&&xFirst==='優樹'&&numberMatch;
+      return Boolean((schoolMatch&&(nameMatch||numberMatch))||ownerRecovery);
     });
     // 氏名＋学校が一致する候補を最優先。重複した出席番号があっても
     // 別人アカウントへログインしてしまわないようにする。
