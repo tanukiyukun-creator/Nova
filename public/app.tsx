@@ -614,6 +614,7 @@ function App() {
   const [regLastName, setRegLastName] = useState('');
   const [regFirstName, setRegFirstName] = useState('');
   const [regPassword, setRegPassword] = useState('');
+  const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
   const [regAgreedTerms, setRegAgreedTerms] = useState(true);
 
   useEffect(() => {
@@ -1499,8 +1500,12 @@ function App() {
   const handleRegisterSubmit = async (e) => {
     e.preventDefault();
     const num = Number(regAttendanceNumber);
-    if (!regLastName.trim() || !regFirstName.trim() || !num || !regPassword.trim()) {
+    if (!regLastName.trim() || !regFirstName.trim() || !num || !regPassword.trim() || !regPasswordConfirm.trim()) {
       showToast('必須項目をすべて入力してください', 'error');
+      return;
+    }
+    if (regPassword !== regPasswordConfirm) {
+      showToast('パスワードが一致していません', 'error');
       return;
     }
     if (!regAgreedTerms) {
@@ -1531,6 +1536,7 @@ function App() {
         setCurrentUser({ ...apiUser, password: regPassword.trim() });
         setIsAuthenticated(true);
         setRegPassword('');
+        setRegPasswordConfirm('');
         setActiveTab('home');
         showToast(`${apiUser.lastName} ${apiUser.firstName}さんを登録しました`);
         return;
@@ -2361,16 +2367,29 @@ function App() {
                 </div>
               </div>
 
-              <div>
-                <label className="block text-[11px] text-slate-300 mb-1">パスワード</label>
-                <input
-                  type="password"
-                  value={regPassword}
-                  onChange={(e) => setRegPassword(e.target.value)}
-                  placeholder="設定するパスワード"
-                  className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
-                  required
-                />
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">パスワード</label>
+                  <input
+                    type="password"
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    placeholder="パスワードを設定"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] text-slate-300 mb-1">パスワード（確認）</label>
+                  <input
+                    type="password"
+                    value={regPasswordConfirm}
+                    onChange={(e) => setRegPasswordConfirm(e.target.value)}
+                    placeholder="もう一度入力"
+                    className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
+                    required
+                  />
+                </div>
               </div>
 
               <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
