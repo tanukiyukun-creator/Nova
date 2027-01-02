@@ -282,18 +282,30 @@ function setSessionCookie(res,u){
   res.setHeader('Set-Cookie',`nova_session=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000`);
 }
 async function auth(req,res,next){
-  const t=getAuthTokenFromRequest(req);
   try{
-    const [b,s]=t.split('.');
-    if(!b||!s)throw 0;
-    const expected=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url');
-    if(s.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(s),Buffer.from(expected)))throw 0;
-    const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
-    if(!p.id||!p.exp||p.exp<Date.now())throw 0;
+    const raw=String(req.headers.cookie||'');
+    const match=raw.match(/(?:^|;\\s*)nova_session=([^;]+)/);
+    const cookieToken=match?decodeURIComponent(match[1]):'';
+    const headerToken=String(req.headers.authorization||'').replace(/^Bearer\\s+/i,'').trim();
+    const tokens=Array.from(new Set([cookieToken,headerToken].filter(Boolean)));
+    if(tokens.length===0)throw new Error('missing token');
     const db=await refreshPersistentDb();
-    const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
-    req.user=db.users.find(x=>String(x.id)===resolvedId);
-    if(!req.user||req.user.banned)throw 0;
+    let user=null;
+    for(const t of tokens){
+      try{
+        const [b,s]=String(t).split('.');
+        if(!b||!s)continue;
+        const expected=crypto.createHmac('sha256',process.env.NOVA_SECRET||'nova-dev-secret-change-me').update(b).digest('base64url');
+        if(s.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(s),Buffer.from(expected)))continue;
+        const p=JSON.parse(Buffer.from(b,'base64url').toString('utf8'));
+        if(!p.id||!p.exp||p.exp<Date.now())continue;
+        const resolvedId=db.userAliases&&db.userAliases[String(p.id)]?String(db.userAliases[String(p.id)]):String(p.id);
+        const candidate=db.users.find(x=>String(x.id)===resolvedId);
+        if(candidate&&!candidate.banned){user=candidate;break;}
+      }catch{}
+    }
+    if(!user)throw new Error('invalid token');
+    req.user=user;
     ensureUserSchoolIdentity(db,req.user);
     setSessionCookie(res,req.user);
     next();
