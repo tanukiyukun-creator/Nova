@@ -4677,25 +4677,47 @@ function App() {
                   {adminStorageLoading && <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37] animate-spin" />}
                 </div>
                 {adminStorage ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
-                      <p className="text-[10px] text-slate-500">使用量</p>
-                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.usedLabel}</p>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
-                      <p className="text-[10px] text-slate-500">残り</p>
-                      <p className="text-sm font-semibold text-[#D4AF37] mt-1">{adminStorage.freeLabel}</p>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
-                      <p className="text-[10px] text-slate-500">総容量</p>
-                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.totalLabel}</p>
-                    </div>
-                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
-                      <p className="text-[10px] text-slate-500">Nova DB</p>
-                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{formatBytesForDisplay(adminStorage.databaseBytes)}</p>
-                    </div>
-                  </div>
-
+                  (() => {
+                    const totalBytes = Number(adminStorage.totalBytes) || 0;
+                    const freeBytes = Math.max(0, Number(adminStorage.freeBytes) || 0);
+                    const freePercent = totalBytes > 0
+                      ? Math.max(0, Math.min(100, (freeBytes / totalBytes) * 100))
+                      : 0;
+                    return (
+                      <div className="space-y-3">
+                        <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3.5">
+                          <div className="flex items-end justify-between gap-3">
+                            <div>
+                              <p className="text-[10px] text-slate-500">残りの使用可能容量</p>
+                              <p className="text-xl font-bold text-[#D4AF37] mt-1">{adminStorage.freeLabel}</p>
+                            </div>
+                            <p className="text-lg font-bold text-[#F5F5F0]">{freePercent.toFixed(1)}%</p>
+                          </div>
+                          <div className="mt-3 h-3 w-full overflow-hidden rounded-full bg-white/[0.08] border border-white/[0.08]" aria-label={'残り容量 ' + freePercent.toFixed(1) + '%'}>
+                            <div className="h-full rounded-full bg-[#D4AF37] transition-all duration-500" style={{ width: freePercent + '%' }} />
+                          </div>
+                          <div className="flex items-center justify-between mt-1.5 text-[10px] text-slate-500">
+                            <span>残り</span>
+                            <span>総容量 {adminStorage.totalLabel}</span>
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                            <p className="text-[10px] text-slate-500">使用量</p>
+                            <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.usedLabel}</p>
+                          </div>
+                          <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                            <p className="text-[10px] text-slate-500">総容量</p>
+                            <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.totalLabel}</p>
+                          </div>
+                          <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                            <p className="text-[10px] text-slate-500">Nova DB</p>
+                            <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{formatBytesForDisplay(adminStorage.databaseBytes)}</p>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <p className="text-xs text-slate-400">{adminStorageError || '保存領域の情報を取得できませんでした。'}</p>
                 )}
