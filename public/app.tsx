@@ -590,11 +590,17 @@ function App() {
   );
   const [authScreenMode, setAuthScreenMode] = useState('login');
   const [loginSchool, setLoginSchool] = useState('山村学園高校');
+  const [loginSchoolId, setLoginSchoolId] = useState('');
+  const [loginSchoolSuggestions, setLoginSchoolSuggestions] = useState([]);
+  const [loginSchoolSearching, setLoginSchoolSearching] = useState(false);
   const [loginGrade, setLoginGrade] = useState('');
   const [loginClassName, setLoginClassName] = useState('');
   const [loginAttendanceNumber, setLoginAttendanceNumber] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [regSchool, setRegSchool] = useState('山村学園高校');
+  const [regSchoolId, setRegSchoolId] = useState('');
+  const [regSchoolSuggestions, setRegSchoolSuggestions] = useState([]);
+  const [regSchoolSearching, setRegSchoolSearching] = useState(false);
   const [regGrade, setRegGrade] = useState('1年');
   const [regClassName, setRegClassName] = useState('5組');
   const [regAttendanceNumber, setRegAttendanceNumber] = useState('');
@@ -602,6 +608,30 @@ function App() {
   const [regFirstName, setRegFirstName] = useState('');
   const [regPassword, setRegPassword] = useState('');
   const [regAgreedTerms, setRegAgreedTerms] = useState(true);
+
+  useEffect(() => {
+    const query = (authScreenMode === 'login' ? loginSchool : regSchool).trim();
+    const setSuggestions = authScreenMode === 'login' ? setLoginSchoolSuggestions : setRegSchoolSuggestions;
+    const setSearching = authScreenMode === 'login' ? setLoginSchoolSearching : setRegSchoolSearching;
+    if (query.length < 2) {
+      setSuggestions([]);
+      setSearching(false);
+      return undefined;
+    }
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const data = await apiRequest('/api/schools?q=' + encodeURIComponent(query));
+        if (!cancelled) setSuggestions(Array.isArray(data) ? data.slice(0, 8) : []);
+      } catch {
+        if (!cancelled) setSuggestions([]);
+      } finally {
+        if (!cancelled) setSearching(false);
+      }
+    }, 180);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [authScreenMode, loginSchool, regSchool]);
 
   // ナビゲーション状態
   const [activeTab, setActiveTab] = useState(savedState?.activeTab || 'home');
@@ -1475,6 +1505,7 @@ function App() {
       const data = await apiRequest('/api/register', {
         method: 'POST',
         body: JSON.stringify({
+          schoolId: regSchoolId || undefined,
           schoolName: regSchool,
           grade: String(regGrade).replace('年', ''),
           className: regClassName,
@@ -2142,15 +2173,28 @@ function App() {
 
           {authScreenMode === 'login' ? (
             <form onSubmit={handleLoginSubmit} className="space-y-4">
-              <div>
+              <div className="relative">
                 <label className="block text-xs text-slate-300 mb-1">学校名</label>
                 <input
                   type="text"
                   value={loginSchool}
-                  onChange={(e) => setLoginSchool(e.target.value)}
+                  onChange={(e) => { setLoginSchool(e.target.value); setLoginSchoolId(''); }}
+                  placeholder="学校名を2文字以上入力"
+                  autoComplete="off"
                   className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3.5 py-2 text-xs text-[#F5F5F0] focus:outline-none focus:border-[#D4AF37]"
                   required
                 />
+                {(loginSchoolSearching || loginSchoolSuggestions.length > 0) && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 rounded-xl bg-[#101624] border border-white/[0.12] shadow-2xl overflow-hidden">
+                    {loginSchoolSearching && <div className="px-3 py-2 text-[11px] text-slate-500">学校を検索中…</div>}
+                    {loginSchoolSuggestions.map((school) => (
+                      <button type="button" key={school.id} onClick={() => { setLoginSchool(school.name); setLoginSchoolId(school.id || ''); setLoginSchoolSuggestions([]); }} className="w-full text-left px-3 py-2.5 hover:bg-white/[0.06] border-b border-white/[0.05] last:border-0">
+                        <span className="block text-xs text-[#F5F5F0]">{school.name}</span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5">{school.schoolType || '学校'}{school.location ? ' · ' + school.location : ''}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -2217,15 +2261,28 @@ function App() {
             </form>
           ) : (
             <form onSubmit={handleRegisterSubmit} className="space-y-3.5">
-              <div>
+              <div className="relative">
                 <label className="block text-[11px] text-slate-300 mb-1">学校名</label>
                 <input
                   type="text"
                   value={regSchool}
-                  onChange={(e) => setRegSchool(e.target.value)}
+                  onChange={(e) => { setRegSchool(e.target.value); setRegSchoolId(''); }}
+                  placeholder="学校名を2文字以上入力"
+                  autoComplete="off"
                   className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
                   required
                 />
+                {(regSchoolSearching || regSchoolSuggestions.length > 0) && (
+                  <div className="absolute z-30 left-0 right-0 mt-1 rounded-xl bg-[#101624] border border-white/[0.12] shadow-2xl overflow-hidden">
+                    {regSchoolSearching && <div className="px-3 py-2 text-[11px] text-slate-500">学校を検索中…</div>}
+                    {regSchoolSuggestions.map((school) => (
+                      <button type="button" key={school.id} onClick={() => { setRegSchool(school.name); setRegSchoolId(school.id || ''); setRegSchoolSuggestions([]); }} className="w-full text-left px-3 py-2.5 hover:bg-white/[0.06] border-b border-white/[0.05] last:border-0">
+                        <span className="block text-xs text-[#F5F5F0]">{school.name}</span>
+                        <span className="block text-[10px] text-slate-500 mt-0.5">{school.schoolType || '学校'}{school.location ? ' · ' + school.location : ''}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2">
