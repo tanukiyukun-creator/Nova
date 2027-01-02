@@ -601,8 +601,8 @@ function App() {
   const [regSchoolId, setRegSchoolId] = useState('');
   const [regSchoolSuggestions, setRegSchoolSuggestions] = useState([]);
   const [regSchoolSearching, setRegSchoolSearching] = useState(false);
-  const [regGrade, setRegGrade] = useState('1年');
-  const [regClassName, setRegClassName] = useState('5組');
+  const [regGrade, setRegGrade] = useState('');
+  const [regClassName, setRegClassName] = useState('');
   const [regAttendanceNumber, setRegAttendanceNumber] = useState('');
   const [regLastName, setRegLastName] = useState('');
   const [regFirstName, setRegFirstName] = useState('');
@@ -2206,7 +2206,7 @@ function App() {
                     required
                   >
                     <option value="">選択</option>
-                    <option value="1年">1年</option>
+                    <option value="">学年を選択</option>\n                    <option value="1年">1年</option>
                     <option value="2年">2年</option>
                     <option value="3年">3年</option>
                   </select>
@@ -2220,7 +2220,7 @@ function App() {
                     required
                   >
                     <option value="">選択</option>
-                    <option value="1組">1組</option>
+                    <option value="">クラスを選択</option>\n                    <option value="1組">1組</option>
                     <option value="2組">2組</option>
                     <option value="3組">3組</option>
                     <option value="4組">4組</option>
@@ -2334,7 +2334,7 @@ function App() {
                     type="text"
                     value={regLastName}
                     onChange={(e) => setRegLastName(e.target.value)}
-                    placeholder="例：谷利"
+                    placeholder="例：山田"
                     className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
                     required
                   />
@@ -2345,7 +2345,7 @@ function App() {
                     type="text"
                     value={regFirstName}
                     onChange={(e) => setRegFirstName(e.target.value)}
-                    placeholder="例：優樹"
+                    placeholder="例：太郎"
                     className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-3 py-2 text-xs text-[#F5F5F0]"
                     required
                   />
