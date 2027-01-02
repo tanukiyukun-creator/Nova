@@ -1190,16 +1190,23 @@ function App() {
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
   const [adminStorage, setAdminStorage] = useState(null);
   const [adminStorageLoading, setAdminStorageLoading] = useState(false);
+  const [adminStorageError, setAdminStorageError] = useState('');
   useEffect(() => {
     if (!showAdminPanelModal || !isSuperAdmin) return;
     let cancelled = false;
     setAdminStorageLoading(true);
     apiRequest('/api/admin/storage')
       .then((data) => {
-        if (!cancelled) setAdminStorage(data);
+        if (!cancelled) {
+          setAdminStorage(data);
+          setAdminStorageError('');
+        }
       })
-      .catch(() => {
-        if (!cancelled) setAdminStorage(null);
+      .catch((error) => {
+        if (!cancelled) {
+          setAdminStorage(null);
+          setAdminStorageError(String(error?.message || '保存領域の情報を取得できませんでした'));
+        }
       })
       .finally(() => {
         if (!cancelled) setAdminStorageLoading(false);
@@ -4688,7 +4695,7 @@ function App() {
                     </div>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400">保存領域の情報を取得できませんでした。</p>
+                  <p className="text-xs text-slate-400">{adminStorageError || '保存領域の情報を取得できませんでした。'}</p>
                 )}
               </div>
             )}
