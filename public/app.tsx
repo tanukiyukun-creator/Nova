@@ -61,6 +61,14 @@ const db = firebaseApp
 const appId = typeof __app_id !== 'undefined' ? __app_id : 'nova-school-platform';
 
 const API_TOKEN_KEY = 'nova_api_token';
+const formatBytesForDisplay = (bytes) => {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
+  if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
+  if (n < 1024 ** 4) return `${(n / 1024 ** 3).toFixed(2)} GB`;
+  return `${(n / 1024 ** 4).toFixed(2)} TB`;
+};
 const getApiToken = () => {
   try { return localStorage.getItem(API_TOKEN_KEY) || ''; } catch { return ''; }
 };
@@ -1180,6 +1188,27 @@ function App() {
   // --- 設定・管理画面 ---
   const [showAdminPanelModal, setShowAdminPanelModal] = useState(false);
   const [adminUsersLoading, setAdminUsersLoading] = useState(false);
+  const [adminStorage, setAdminStorage] = useState(null);
+  const [adminStorageLoading, setAdminStorageLoading] = useState(false);
+  useEffect(() => {
+    if (!showAdminPanelModal || !isSuperAdmin) return;
+    let cancelled = false;
+    setAdminStorageLoading(true);
+    apiRequest('/api/admin/storage')
+      .then((data) => {
+        if (!cancelled) setAdminStorage(data);
+      })
+      .catch(() => {
+        if (!cancelled) setAdminStorage(null);
+      })
+      .finally(() => {
+        if (!cancelled) setAdminStorageLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showAdminPanelModal, isSuperAdmin]);
+
   const [banTargetMember, setBanTargetMember] = useState(null);
   const [banReasonInput, setBanReasonInput] = useState('');
   const [notifSettings, setNotifSettings] = useState(
@@ -4629,6 +4658,40 @@ function App() {
               <span>サーバー登録アカウント: {classmates.length}名</span>
               {adminUsersLoading && <span className="flex items-center gap-1.5"><RefreshCw className="w-3 h-3 animate-spin" />読み込み中…</span>}
             </div>
+
+            {isSuperAdmin && (
+              <div className="rounded-2xl border border-[#C5A059]/35 bg-[#080B12]/70 p-4">
+                <div className="flex items-center justify-between gap-3 mb-3">
+                  <div>
+                    <p className="text-xs font-semibold text-[#F5F5F0]">サーバー保存領域</p>
+                    <p className="text-[11px] text-slate-500 mt-0.5">SUPER ADMINのみ表示</p>
+                  </div>
+                  {adminStorageLoading && <RefreshCw className="w-3.5 h-3.5 text-[#D4AF37] animate-spin" />}
+                </div>
+                {adminStorage ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                      <p className="text-[10px] text-slate-500">使用量</p>
+                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.usedLabel}</p>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                      <p className="text-[10px] text-slate-500">残り</p>
+                      <p className="text-sm font-semibold text-[#D4AF37] mt-1">{adminStorage.freeLabel}</p>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                      <p className="text-[10px] text-slate-500">総容量</p>
+                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{adminStorage.totalLabel}</p>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.035] border border-white/[0.06] p-3">
+                      <p className="text-[10px] text-slate-500">Nova DB</p>
+                      <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{formatBytesForDisplay(adminStorage.databaseBytes)}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-slate-400">保存領域の情報を取得できませんでした。</p>
+                )}
+              </div>
+            )}
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
                 <thead>
