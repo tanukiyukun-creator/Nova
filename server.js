@@ -348,35 +348,41 @@ function formatBytes(bytes){
 app.get('/api/admin/storage',auth,async(req,res)=>{
   try{
     const db=await refreshPersistentDb();
-    if(!ensureSuperAdminOwner(req.user,db) && !hasRole(req.user,'SUPER_ADMIN')){
-      return res.status(403).json({error:'SUPER_ADMIN権限が必要です'});
+    const ownerOk=hasRole(req.user,'SUPER_ADMIN')||ensureSuperAdminOwner(req.user,db);
+    if(!ownerOk)return res.status(403).json({error:'SUPER_ADMIN権限が必要です'});
+    let usedBytes=0;
+    for(const file of [DB,DIRECT_DB]){
+      try{if(fs.existsSync(file))usedBytes+=fs.statSync(file).size}catch(e){console.error('ADMIN_STORAGE_FILE_ERROR',file,e?.message||e)}
     }
-    const targets=[DB,DIRECT_DB];
-    const files=targets.filter(x=>fs.existsSync(x));
-    const usedBytes=files.reduce((sum,file)=>sum+fs.statSync(file).size,0);
     let totalBytes=0,freeBytes=0;
-    if(typeof fs.statfsSync==='function'){
-      const stat=fs.statfsSync(DATA_DIR);
-      totalBytes=Number(stat.blocks)*Number(stat.bsize);
-      freeBytes=Number(stat.bavail)*Number(stat.bsize);
+    try{
+      if(typeof fs.statfsSync==='function'){
+        const stat=fs.statfsSync(DATA_DIR);
+        totalBytes=Number(stat.blocks)*Number(stat.bsize);
+        freeBytes=Number(stat.bavail)*Number(stat.bsize);
+      }
+    }catch(e){console.error('ADMIN_STORAGE_STATFS_ERROR',e?.message||e)}
+    let databaseBytes=0;
+    if(persistentPool){
+      try{
+        const q=await persistentPool.query('SELECT pg_database_size(current_database()) AS bytes');
+        databaseBytes=Number(q.rows?.[0]?.bytes)||0;
+      }catch(e){
+        console.error('ADMIN_STORAGE_PG_SIZE_ERROR',e?.message||e);
+        databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
+      }
+    }else{
+      databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
     }
-    const databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
     const directBytes=Array.isArray(persistentDirectMessages)?Buffer.byteLength(JSON.stringify(persistentDirectMessages),'utf8'):0;
     return res.json({
-      dataDir:DATA_DIR,
-      usedBytes,
-      totalBytes,
-      freeBytes,
-      databaseBytes,
-      directMessagesBytes:directBytes,
-      usedLabel:formatBytes(usedBytes),
-      totalLabel:totalBytes?formatBytes(totalBytes):'不明',
-      freeLabel:totalBytes?formatBytes(freeBytes):'不明',
-      checkedAt:Date.now(),
+      dataDir:DATA_DIR,usedBytes,totalBytes,freeBytes,databaseBytes,directMessagesBytes:directBytes,
+      usedLabel:formatBytes(usedBytes),totalLabel:totalBytes?formatBytes(totalBytes):'不明',
+      freeLabel:totalBytes?formatBytes(freeBytes):'不明',checkedAt:Date.now(),
     });
   }catch(e){
-    console.error('ADMIN_STORAGE_ERROR',e);
-    return res.status(500).json({error:'保存領域の情報を取得できませんでした'});
+    console.error('ADMIN_STORAGE_ERROR',e?.stack||e);
+    return res.status(500).json({error:'保存領域の情報を取得できませんでした',detail:String(e?.message||e)});
   }
 });
 
