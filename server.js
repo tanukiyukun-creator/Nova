@@ -371,14 +371,26 @@ app.get('/api/admin/storage',auth,async(req,res)=>{
         console.error('ADMIN_STORAGE_PG_SIZE_ERROR',e?.message||e);
         databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
       }
-    }else{
-      databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
-    }
+    }else databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
     const directBytes=Array.isArray(persistentDirectMessages)?Buffer.byteLength(JSON.stringify(persistentDirectMessages),'utf8'):0;
+    const collectionNames=[
+      ['ユーザー', 'users'],['学校', 'schools'],['トーク', 'messages'],['クラス・グループ', 'classTalks'],
+      ['個別トーク', 'talks'],['友達', 'friends'],['友達申請', 'friendRequests'],['掲示板', 'posts'],
+      ['予定', 'events'],['課題', 'tasks'],['課題達成', 'taskCompletions'],['時間割', 'schedules'],
+      ['時間割変更', 'scheduleChanges'],['選挙', 'elections'],['通知', 'notifications'],['通話履歴', 'calls']
+    ];
+    const breakdown=collectionNames.map(([label,key])=>{
+      const rows=Array.isArray(db?.[key])?db[key]:[];
+      const bytes=Buffer.byteLength(JSON.stringify(rows),'utf8');
+      return {key,label,count:rows.length,bytes,labelBytes:formatBytes(bytes)};
+    });
+    breakdown.push({key:'directMessages',label:'ダイレクトメッセージ',count:Array.isArray(persistentDirectMessages)?persistentDirectMessages.length:0,bytes:directBytes,labelBytes:formatBytes(directBytes)});
+    const appDataBytes=breakdown.reduce((sum,x)=>sum+x.bytes,0);
     return res.json({
-      dataDir:DATA_DIR,usedBytes,totalBytes,freeBytes,databaseBytes,directMessagesBytes:directBytes,
+      dataDir:DATA_DIR,usedBytes,totalBytes,freeBytes,databaseBytes,directMessagesBytes:directBytes,appDataBytes,
       usedLabel:formatBytes(usedBytes),totalLabel:totalBytes?formatBytes(totalBytes):'不明',
-      freeLabel:totalBytes?formatBytes(freeBytes):'不明',checkedAt:Date.now(),
+      freeLabel:totalBytes?formatBytes(freeBytes):'不明',databaseLabel:formatBytes(databaseBytes),
+      appDataLabel:formatBytes(appDataBytes),breakdown,checkedAt:Date.now(),
     });
   }catch(e){
     console.error('ADMIN_STORAGE_ERROR',e?.stack||e);
