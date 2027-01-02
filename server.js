@@ -32,6 +32,8 @@ let persistentDb=null;
 let persistentDirectMessages=null;
 let persistentWriteQueue=Promise.resolve();
 const DATABASE_URL=String(process.env.DATABASE_URL||process.env.NOVA_DATABASE_URL||'').trim();
+const IS_RENDER=String(process.env.RENDER||'').toLowerCase()==='true';
+const ALLOW_EPHEMERAL_STORAGE=String(process.env.NOVA_ALLOW_EPHEMERAL_STORAGE||'').toLowerCase()==='true';
 
 function normalizeDb(db){
   const out=db&&typeof db==='object'?db:{};
@@ -168,6 +170,11 @@ function queuePersistentWrite(kind,data){
 }
 async function initPersistentStore(){
   if(!DATABASE_URL){
+    const message='NOVA_PERSISTENCE_FATAL: DATABASE_URL is not set. Render production storage must use PostgreSQL to prevent account/data loss. Add DATABASE_URL (or NOVA_DATABASE_URL) to the Render service. For local development only, set NOVA_ALLOW_EPHEMERAL_STORAGE=true.';
+    if(IS_RENDER&&!ALLOW_EPHEMERAL_STORAGE){
+      console.error(message);
+      throw new Error(message);
+    }
     console.warn('NOVA_PERSISTENCE=FILE_ONLY (DATABASE_URL is not set)');
     return;
   }
@@ -199,6 +206,9 @@ async function initPersistentStore(){
     persistentPool=null;
     persistentDb=null;
     persistentDirectMessages=null;
+    if(IS_RENDER&&!ALLOW_EPHEMERAL_STORAGE){
+      throw new Error('NOVA_PERSISTENCE_FATAL: PostgreSQLに接続できないため起動を停止しました。RenderのDATABASE_URLを確認してください。');
+    }
     console.warn('NOVA_PERSISTENCE_FALLBACK=FILE_ONLY');
   }
 }
@@ -410,7 +420,12 @@ app.get('/api/admin/storage',auth,async(req,res)=>{
   }
 });
 
-app.get('/api/health',(q,r)=>r.json({ok:true,name:'Nova'}));
+app.get('/api/health',(q,r)=>r.json({
+  ok:true,
+  name:'Nova',
+  persistence: persistentPool ? 'POSTGRES' : 'FILE_ONLY',
+  persistent: !!persistentPool,
+}));
 const schoolCache={};
 async function searchSchoolMaster(keyword){
   const q=String(keyword||'').trim();
