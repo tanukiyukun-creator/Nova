@@ -564,10 +564,10 @@ function normalizeLoginText(value){
   return String(value||'').replace(/\u3000/g,' ').trim().replace(/\s+/g,' ');
 }
 function normalizeClassName(value){
-  let text=String(value??'').replace(/\u3000/g,' ').replace(/\s+/g,'').trim();
-  text=text.replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xfee0));
+  let text=String(value??'').normalize('NFKC').replace(/\s+/g,'').trim();
   if(!text)return '';
-  return text.replace(/組$/,'')+'組';
+  const numeric=text.replace(/組$/,'');
+  return /^\d+$/.test(numeric) ? numeric+'組' : text;
 }
 function sameClassName(a,b){return normalizeClassName(a)===normalizeClassName(b);}
 function safeVerify(password,passwordHash){
