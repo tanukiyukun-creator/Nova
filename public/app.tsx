@@ -178,10 +178,17 @@ const EMPTY_TIMETABLE = {
 const STORAGE_VERSION = 'nova_school_platform_state_v3_real';
 const LEGACY_STORAGE_KEYS = ['nova_school_platform_state_v2'];
 
+const normalizeClassName = (value = '') => {
+  let text = String(value ?? '').trim().replace(/\\s+/g, '');
+  text = text.replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+  if (!text) return '';
+  return text.replace(/組$/,'') + '組';
+};
+
 const getClassTimetableKey = (userLike) => {
-  const school = (userLike?.school || '山村学園高校').trim();
-  const grade = (userLike?.grade || '1年').trim();
-  const className = (userLike?.className || '5組').trim();
+  const school = getSchoolKey(userLike?.school);
+  const grade = String(userLike?.grade || '').trim();
+  const className = normalizeClassName(userLike?.className);
   return `${school}__${grade}__${className}`;
 };
 
@@ -889,8 +896,9 @@ function App() {
 
   useEffect(() => {
     const school = getSchoolKey(currentUser.school);
-    const grade = currentUser.grade || '1年';
-    const className = currentUser.className || '5組';
+    const grade = String(currentUser.grade || '').trim();
+    const className = normalizeClassName(currentUser.className);
+    if (!school || !grade || !className) return;
     const classRoomId = `room-class-${school}-${grade}-${className}`;
 
     setRooms((prev) => {
@@ -1120,7 +1128,7 @@ function App() {
 
   const classMembers = useMemo(() => {
     return schoolMembers.filter(
-      (m) => (m.grade || '1年') === currentUser.grade && (m.className || '5組') === currentUser.className
+      (m) => (m.grade || '') === currentUser.grade && normalizeClassName(m.className) === normalizeClassName(currentUser.className)
     );
   }, [schoolMembers, currentUser.grade, currentUser.className]);
 
@@ -1182,7 +1190,7 @@ function App() {
         return (
           getSchoolKey(ev.school) === getSchoolKey(currentUser.school) &&
           ev.grade === currentUser.grade &&
-          ev.className === currentUser.className
+          normalizeClassName(ev.className) === normalizeClassName(currentUser.className)
         );
       }
       if (ev.scope === 'GRADE') {
@@ -1410,12 +1418,12 @@ function App() {
   const visibleRooms = useMemo(() => {
     const school = getSchoolKey(currentUser.school);
     const grade = currentUser.grade || '1年';
-    const className = currentUser.className || '5組';
+    const className = normalizeClassName(currentUser.className);
     return rooms.filter((r) => {
       if (r.category === 'school') {
         if (getSchoolKey(r.school) !== school) return false;
         if (r.grade && r.className) {
-          return r.grade === grade && r.className === className;
+          return r.grade === grade && normalizeClassName(r.className) === className;
         }
         return true;
       }
