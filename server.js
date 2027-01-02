@@ -532,7 +532,7 @@ app.post('/api/register',async(req,res)=>{
       school={id:id(),masterId:requestedSchoolId||null,name:String(schoolName).trim(),grades:[]};
       db.schools.push(school);
     }
-    const normalizedClass=String(className).trim();
+    const normalizedClass=normalizeClassName(className);
     const schoolKey=normalizeSchoolKey(school.name);
     const exists=db.users.find(u=>
       normalizeIdentityText(u.schoolName||u.schoolId).replace(/高等学校/g,'高校')===schoolKey &&
@@ -563,6 +563,13 @@ app.post('/api/register',async(req,res)=>{
 function normalizeLoginText(value){
   return String(value||'').replace(/\u3000/g,' ').trim().replace(/\s+/g,' ');
 }
+function normalizeClassName(value){
+  let text=String(value??'').replace(/\u3000/g,' ').replace(/\s+/g,'').trim();
+  text=text.replace(/[０-９]/g,ch=>String.fromCharCode(ch.charCodeAt(0)-0xfee0));
+  if(!text)return '';
+  return text.replace(/組$/,'')+'組';
+}
+function sameClassName(a,b){return normalizeClassName(a)===normalizeClassName(b);}
 function safeVerify(password,passwordHash){
   try{
     if(!passwordHash||typeof passwordHash!=='string'||!passwordHash.includes(':'))return false;
@@ -871,7 +878,7 @@ function ensureTalk(db,user,room){
   if(!Array.isArray(db.talks))db.talks=[];
   ensureUserSchoolIdentity(db,user);
   const sameSchool=x=>String(x.schoolId||'')===String(user.schoolId||'');
-  const sameScope=x=>sameSchool(x)&&(room==='gradeadmin' ? true : (String(x.grade||'')===String(user.grade||'')&&String(x.className||'')===String(user.className||'')));
+  const sameScope=x=>sameSchool(x)&&(room==='gradeadmin' ? true : (String(x.grade||'')===String(user.grade||'')&&sameClassName(x.className,user.className)));
   if(room==='class'){
     db.talks.filter(x=>x.room==='class'&&!sameScope(x)).forEach(x=>{
       x.memberIds=Array.isArray(x.memberIds)?x.memberIds.filter(uid=>String(uid)!==String(user.id)):[];
@@ -1023,7 +1030,7 @@ function scope(req){return {schoolId:req.user.schoolId,grade:req.user.grade,clas
 app.get('/api/class',auth,(req,res)=>{
   const db=load();
   if(!Array.isArray(db.classTalks))db.classTalks=[];
-  let talk=db.classTalks.find(x=>x.schoolId===req.user.schoolId&&x.grade===req.user.grade&&x.className===req.user.className);
+  let talk=db.classTalks.find(x=>x.schoolId===req.user.schoolId&&x.grade===req.user.grade&&sameClassName(x.className,req.user.className));
   if(!talk){
     talk={id:id(),schoolId:req.user.schoolId,schoolName:req.user.schoolName,grade:req.user.grade,className:req.user.className,name:`${req.user.grade}年${req.user.className}組 クラストーク`,createdAt:Date.now(),memberIds:[]};
     db.classTalks.push(talk);
@@ -1037,7 +1044,7 @@ app.post('/api/class/messages',auth,async(req,res)=>{try{
   const m=await withDbWrite(db=>{
     if(!Array.isArray(db.classTalks))db.classTalks=[];
     const dbUser=db.users.find(x=>String(x.id)===String(req.user.id))||req.user;
-    let talk=db.classTalks.find(x=>x.schoolId===dbUser.schoolId&&x.grade===dbUser.grade&&x.className===dbUser.className);
+    let talk=db.classTalks.find(x=>x.schoolId===dbUser.schoolId&&x.grade===dbUser.grade&&sameClassName(x.className,dbUser.className));
     if(!talk){talk={id:id(),schoolId:dbUser.schoolId,schoolName:dbUser.schoolName,grade:dbUser.grade,className:dbUser.className,name:dbUser.grade+'年'+dbUser.className+'組 クラストーク',createdAt:Date.now(),memberIds:[]};db.classTalks.push(talk);}
     if(!talk.memberIds.includes(dbUser.id))talk.memberIds.push(dbUser.id);
     const text=String(req.body.text||'').trim();
