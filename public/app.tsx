@@ -4694,23 +4694,7 @@ function App() {
                       <p className="text-sm font-semibold text-[#F5F5F0] mt-1">{formatBytesForDisplay(adminStorage.databaseBytes)}</p>
                     </div>
                   </div>
-                  {Array.isArray(adminStorage.breakdown) && (
-                    <div className="mt-3">
-                      <div className="flex items-center justify-between mb-2">
-                        <p className="text-[11px] font-semibold text-slate-300">Novaデータ内訳</p>
-                        <p className="text-[10px] text-slate-500">アプリデータ {adminStorage.appDataLabel || formatBytesForDisplay(adminStorage.appDataBytes)}</p>
-                      </div>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                        {adminStorage.breakdown.map((item) => (
-                          <div key={item.key} className="rounded-xl bg-white/[0.025] border border-white/[0.06] p-2.5">
-                            <p className="text-[10px] text-slate-500 truncate">{item.label}</p>
-                            <p className="text-xs font-semibold text-[#F5F5F0] mt-1">{item.labelBytes || formatBytesForDisplay(item.bytes)}</p>
-                            <p className="text-[10px] text-slate-600 mt-0.5">{item.count}件</p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+
                 ) : (
                   <p className="text-xs text-slate-400">{adminStorageError || '保存領域の情報を取得できませんでした。'}</p>
                 )}
