@@ -185,7 +185,7 @@ const getClassTimetableKey = (userLike) => {
   return `${school}__${grade}__${className}`;
 };
 
-const getSchoolKey = (schoolName) => (schoolName || '山村学園高校').trim();
+const getSchoolKey = (schoolName) => String(schoolName || '').trim();
 
 const normalizeName = (val = '') => val.replace(/\s+/g, '').trim();
 
@@ -589,7 +589,7 @@ function App() {
     savedState?.isAuthenticated !== undefined ? Boolean(savedState.isAuthenticated) : false
   );
   const [authScreenMode, setAuthScreenMode] = useState('login');
-  const [loginSchool, setLoginSchool] = useState('山村学園高校');
+  const [loginSchool, setLoginSchool] = useState('');
   const [loginSchoolId, setLoginSchoolId] = useState('');
   const [loginSchoolSuggestions, setLoginSchoolSuggestions] = useState([]);
   const [loginSchoolSearching, setLoginSchoolSearching] = useState(false);
@@ -597,7 +597,7 @@ function App() {
   const [loginClassName, setLoginClassName] = useState('');
   const [loginAttendanceNumber, setLoginAttendanceNumber] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
-  const [regSchool, setRegSchool] = useState('山村学園高校');
+  const [regSchool, setRegSchool] = useState('');
   const [regSchoolId, setRegSchoolId] = useState('');
   const [regSchoolSuggestions, setRegSchoolSuggestions] = useState([]);
   const [regSchoolSearching, setRegSchoolSearching] = useState(false);
