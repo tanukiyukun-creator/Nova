@@ -2196,6 +2196,14 @@ function App() {
                   </div>
                 )}
               </div>
+              <datalist id="nova-class-options">
+                <option value="1組" />
+                <option value="2組" />
+                <option value="3組" />
+                <option value="4組" />
+                <option value="5組" />
+              </datalist>
+
               <div className="grid grid-cols-3 gap-2">
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">学年</label>
@@ -2213,19 +2221,15 @@ function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">クラス</label>
-                  <select
+                  <input
+                    type="text"
+                    list="nova-class-options"
                     value={loginClassName}
                     onChange={(e) => setLoginClassName(e.target.value)}
+                    placeholder="例：1組 / 6組 / EL"
                     className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
                     required
-                  >
-                    <option value="">選択</option>
-                    <option value="">クラスを選択</option>\n                    <option value="1組">1組</option>
-                    <option value="2組">2組</option>
-                    <option value="3組">3組</option>
-                    <option value="4組">4組</option>
-                    <option value="5組">5組</option>
-                  </select>
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">出席番号</label>
@@ -2300,17 +2304,15 @@ function App() {
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">クラス</label>
-                  <select
+                  <input
+                    type="text"
+                    list="nova-class-options"
                     value={regClassName}
                     onChange={(e) => setRegClassName(e.target.value)}
+                    placeholder="例：1組 / 6組 / EL"
                     className="w-full bg-[#080B12] border border-white/[0.14] rounded-xl px-2.5 py-2 text-xs text-[#F5F5F0]"
-                  >
-                    <option value="1組">1組</option>
-                    <option value="2組">2組</option>
-                    <option value="3組">3組</option>
-                    <option value="4組">4組</option>
-                    <option value="5組">5組</option>
-                  </select>
+                    required
+                  />
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-300 mb-1">出席番号</label>
