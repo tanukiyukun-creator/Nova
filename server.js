@@ -337,6 +337,49 @@ function sameGroup(a,b){return a.schoolId===b.schoolId&&a.grade===b.grade&&a.cla
 function ensureUserSchoolIdentity(db,u){if(!u)return null;const name=String(u.schoolName||'').trim();if(!name)return u;let school=db.schools.find(x=>String(x.name||'').trim()===name);if(!school){school={id:id(),masterId:null,name,grades:[]};db.schools.push(school)}if(u.schoolId!==school.id)u.schoolId=school.id;u.schoolName=school.name;return u}
 
 
+function formatBytes(bytes){
+  const n=Number(bytes)||0;
+  if(n<1024)return `${n} B`;
+  if(n<1024**2)return `${(n/1024).toFixed(1)} KB`;
+  if(n<1024**3)return `${(n/1024**2).toFixed(1)} MB`;
+  if(n<1024**4)return `${(n/1024**3).toFixed(2)} GB`;
+  return `${(n/1024**4).toFixed(2)} TB`;
+}
+app.get('/api/admin/storage',auth,async(req,res)=>{
+  try{
+    const db=await refreshPersistentDb();
+    if(!ensureSuperAdminOwner(req.user,db) && !hasRole(req.user,'SUPER_ADMIN')){
+      return res.status(403).json({error:'SUPER_ADMIN権限が必要です'});
+    }
+    const targets=[DB,DIRECT_DB];
+    const files=targets.filter(x=>fs.existsSync(x));
+    const usedBytes=files.reduce((sum,file)=>sum+fs.statSync(file).size,0);
+    let totalBytes=0,freeBytes=0;
+    if(typeof fs.statfsSync==='function'){
+      const stat=fs.statfsSync(DATA_DIR);
+      totalBytes=Number(stat.blocks)*Number(stat.bsize);
+      freeBytes=Number(stat.bavail)*Number(stat.bsize);
+    }
+    const databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
+    const directBytes=Array.isArray(persistentDirectMessages)?Buffer.byteLength(JSON.stringify(persistentDirectMessages),'utf8'):0;
+    return res.json({
+      dataDir:DATA_DIR,
+      usedBytes,
+      totalBytes,
+      freeBytes,
+      databaseBytes,
+      directMessagesBytes:directBytes,
+      usedLabel:formatBytes(usedBytes),
+      totalLabel:totalBytes?formatBytes(totalBytes):'不明',
+      freeLabel:totalBytes?formatBytes(freeBytes):'不明',
+      checkedAt:Date.now(),
+    });
+  }catch(e){
+    console.error('ADMIN_STORAGE_ERROR',e);
+    return res.status(500).json({error:'保存領域の情報を取得できませんでした'});
+  }
+});
+
 app.get('/api/health',(q,r)=>r.json({ok:true,name:'Nova'}));
 const schoolCache={};
 async function searchSchoolMaster(keyword){
