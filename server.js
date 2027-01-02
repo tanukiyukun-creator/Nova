@@ -376,24 +376,23 @@ app.get('/api/admin/storage',auth,async(req,res)=>{
     for(const file of [DB,DIRECT_DB]){
       try{if(fs.existsSync(file))usedBytes+=fs.statSync(file).size}catch(e){console.error('ADMIN_STORAGE_FILE_ERROR',file,e?.message||e)}
     }
-    let totalBytes=0,freeBytes=0;
-    try{
-      if(typeof fs.statfsSync==='function'){
-        const stat=fs.statfsSync(DATA_DIR);
-        totalBytes=Number(stat.blocks)*Number(stat.bsize);
-        freeBytes=Number(stat.bavail)*Number(stat.bsize);
-      }
-    }catch(e){console.error('ADMIN_STORAGE_STATFS_ERROR',e?.message||e)}
+    // Novaの実際の保存先はNeon PostgreSQL。Renderのディスク容量は表示しない。
+    // Neon Freeは1プロジェクトあたりPostgres 1 GBが上限なので、これをNovaの利用可能容量として計算する。
+    const postgresQuotaBytes=1024**3;
+    let totalBytes=postgresQuotaBytes;
+    let freeBytes=0;
     let databaseBytes=0;
     if(persistentPool){
       try{
-        const q=await persistentPool.query('SELECT pg_database_size(current_database()) AS bytes');
+        // Neonのブランチ上にあるPostgreSQLデータ全体を使用量として計測する。
+        const q=await persistentPool.query(`SELECT COALESCE(SUM(pg_database_size(datname)),0) AS bytes FROM pg_database WHERE datistemplate=false`);
         databaseBytes=Number(q.rows?.[0]?.bytes)||0;
       }catch(e){
         console.error('ADMIN_STORAGE_PG_SIZE_ERROR',e?.message||e);
         databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
       }
     }else databaseBytes=persistentDb?Buffer.byteLength(JSON.stringify(persistentDb),'utf8'):usedBytes;
+    freeBytes=Math.max(0,totalBytes-databaseBytes);
     const directBytes=Array.isArray(persistentDirectMessages)?Buffer.byteLength(JSON.stringify(persistentDirectMessages),'utf8'):0;
     const collectionNames=[
       ['ユーザー', 'users'],['学校', 'schools'],['トーク', 'messages'],['クラス・グループ', 'classTalks'],
@@ -409,7 +408,7 @@ app.get('/api/admin/storage',auth,async(req,res)=>{
     breakdown.push({key:'directMessages',label:'ダイレクトメッセージ',count:Array.isArray(persistentDirectMessages)?persistentDirectMessages.length:0,bytes:directBytes,labelBytes:formatBytes(directBytes)});
     const appDataBytes=breakdown.reduce((sum,x)=>sum+x.bytes,0);
     return res.json({
-      dataDir:DATA_DIR,usedBytes,totalBytes,freeBytes,databaseBytes,directMessagesBytes:directBytes,appDataBytes,
+      dataDir:DATA_DIR,usedBytes:databaseBytes,totalBytes,freeBytes,databaseBytes,directMessagesBytes:directBytes,appDataBytes,storageProvider:'Neon PostgreSQL',storageQuotaBytes:postgresQuotaBytes,
       usedLabel:formatBytes(usedBytes),totalLabel:totalBytes?formatBytes(totalBytes):'不明',
       freeLabel:totalBytes?formatBytes(freeBytes):'不明',databaseLabel:formatBytes(databaseBytes),
       appDataLabel:formatBytes(appDataBytes),breakdown,checkedAt:Date.now(),
