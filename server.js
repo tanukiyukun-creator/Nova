@@ -563,6 +563,12 @@ app.post('/api/register',async(req,res)=>{
 function normalizeLoginText(value){
   return String(value||'').replace(/\u3000/g,' ').trim().replace(/\s+/g,' ');
 }
+function normalizeGradeName(value){
+  const text=String(value??'').normalize('NFKC').replace(/\s+/g,'').trim();
+  if(!text)return '';
+  const numeric=text.replace(/年$/,'');
+  return /^\d+$/.test(numeric) ? numeric : text;
+}
 function normalizeClassName(value){
   let text=String(value??'').normalize('NFKC').replace(/\s+/g,'').trim();
   if(!text)return '';
@@ -618,8 +624,8 @@ app.post('/api/login',async(req,res)=>{
     const schoolName=normalizeLoginText(req.body.schoolName);
     const lastName=normalizeLoginText(req.body.lastName);
     const firstName=normalizeLoginText(req.body.firstName);
-    const grade=String(req.body.grade||'').replace(/年/g,'').trim();
-    const className=normalizeLoginText(req.body.className);
+    const grade=normalizeGradeName(req.body.grade);
+    const className=normalizeClassName(req.body.className);
     const attendanceNo=String(req.body.attendanceNo||'').trim();
     const inputDisplayName=normalizeLoginText([lastName,firstName].filter(Boolean).join(' '));
     if(!schoolName||!String(req.body.password||''))return res.status(400).json({error:'学校名・ログイン情報・パスワードを入力してください'});
@@ -630,7 +636,7 @@ app.post('/api/login',async(req,res)=>{
       const xFirst=normalizeLoginText(x.firstName);
       const xDisplay=normalizeLoginText(x.displayName);
       const nameMatch=lastName&&firstName&&((xLast===lastName&&xFirst===firstName)||xDisplay===inputDisplayName);
-      const numberMatch=grade&&className&&attendanceNo&&String(x.grade)===grade&&normalizeLoginText(x.className)===className&&String(x.attendanceNo)===attendanceNo;
+      const numberMatch=grade&&className&&attendanceNo&&normalizeGradeName(x.grade)===grade&&normalizeClassName(x.className)===className&&String(x.attendanceNo)===attendanceNo;
       return Boolean(nameMatch||numberMatch);
     });
     // 氏名＋学校が一致する候補を最優先。重複した出席番号があっても
@@ -1427,8 +1433,8 @@ app.post('/api/games/session',async(req,res)=>{
     const schoolName=normalizeLoginText(req.body?.schoolName);
     const lastName=normalizeLoginText(req.body?.lastName);
     const firstName=normalizeLoginText(req.body?.firstName);
-    const grade=String(req.body?.grade||'').replace(/年/g,'').trim();
-    const className=normalizeLoginText(req.body?.className);
+    const grade=normalizeGradeName(req.body?.grade);
+    const className=normalizeClassName(req.body?.className);
     const attendanceNo=String(req.body?.attendanceNo||'').trim();
     const password=String(req.body?.password||'');
     if(schoolName&&password){
@@ -1436,7 +1442,7 @@ app.post('/api/games/session',async(req,res)=>{
       const candidates=db.users.filter(x=>{
         if(normalizeSchoolKey(x.schoolName)!==schoolKey)return false;
         const nameMatch=lastName&&firstName&&normalizeLoginText(x.lastName)===lastName&&normalizeLoginText(x.firstName)===firstName;
-        const numberMatch=grade&&className&&attendanceNo&&String(x.grade)===grade&&normalizeLoginText(x.className)===className&&String(x.attendanceNo)===attendanceNo;
+        const numberMatch=grade&&className&&attendanceNo&&normalizeGradeName(x.grade)===grade&&normalizeClassName(x.className)===className&&String(x.attendanceNo)===attendanceNo;
         return Boolean(nameMatch||numberMatch);
       });
       const u=candidates[0];
