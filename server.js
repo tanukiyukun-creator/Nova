@@ -426,6 +426,11 @@ app.get('/api/health',(q,r)=>r.json({
   persistent: !!persistentPool,
 }));
 const schoolCache={};
+const normalizeSchoolSuggestionKey=(value)=>normalizeIdentityText(value)
+  .replace(/高等学校/g,'高校')
+  .replace(/中等教育学校/g,'中等学校')
+  .replace(/[\s　]/g,'');
+
 async function searchSchoolMaster(keyword){
   const q=String(keyword||'').trim();
   if(!q)return [];
@@ -436,41 +441,74 @@ async function searchSchoolMaster(keyword){
   if(!Array.isArray(raw))throw new Error('学校データ形式不正');
   return raw.map(x=>{
     const code=String(x.code||x.school_code||x.id||'');
-    const type=String(x.school_type||x.type||'');
+    const rawType=String(x.school_type||x.type||'').trim();
     const name=String(x.name||x.school_name||'').trim();
+    const schoolType=
+      code.startsWith('C') ? '中学校' :
+      code.startsWith('D') ? '高等学校' :
+      /中学校|中学/.test(name) ? '中学校' :
+      /高等学校|高校/.test(name) ? '高等学校' :
+      /中等教育学校/.test(name) ? '中等教育学校' :
+      /義務教育学校/.test(name) ? '義務教育学校' :
+      /高等学校|高校|中学校|中学|中等教育学校|義務教育学校/.test(rawType) ? rawType :
+      '';
     return {
       id:code,
       name,
-      schoolType:type || (code.startsWith('C')?'中学校':code.startsWith('D')?'高等学校':''),
-      location:String(x.location||x.prefecture||x.address||'').trim()
+      schoolType,
+      location:String(x.location||x.prefecture||x.address||'').trim(),
+      source:'external'
     };
-  }).filter(x=>x.id&&x.name&&(
+  }).filter(x=>x.id&&x.name&&x.schoolType&&(
     x.id.startsWith('C')||x.id.startsWith('D')||
     /中学校|中学|高等学校|高校|中等教育学校|義務教育学校/.test(x.name)||
     /中学校|高等学校|中等教育学校|義務教育学校/.test(x.schoolType)
   )).slice(0,50);
 }
+
 app.get('/api/schools',async(req,res)=>{
   const keyword=String(req.query.q||'').trim();
   if(!keyword)return res.json([]);
+
   const db=load();
   const local=[
-    ...SCHOOL_STARTER.map((name,i)=>({id:'starter-'+i,name,location:'',schoolType:/中学校/.test(name)?'中学校':'高等学校',source:'starter'})),
-    ...db.schools.map(x=>({id:x.masterId||x.id,name:x.name,location:x.location||'',schoolType:x.schoolType||'',source:'registered'}))
-  ];
-  const localMatches=local.filter(x=>x.name.includes(keyword));
-  const seen=new Set();
-  const uniqueLocal=localMatches.filter(x=>x.name&&!seen.has(x.name)&&(seen.add(x.name))).slice(0,50);
-  if(uniqueLocal.length)return res.json(uniqueLocal);
+    ...SCHOOL_STARTER.map((name,i)=>({
+      id:'starter-'+i,
+      name,
+      location:'',
+      schoolType:/中学校/.test(name)?'中学校':'高等学校',
+      source:'starter'
+    })),
+    ...db.schools.map(x=>({
+      id:x.masterId||x.id,
+      name:String(x.name||'').trim(),
+      location:x.location||'',
+      schoolType:/中学校|中学/.test(x.name||'')?'中学校':
+        /高等学校|高校/.test(x.name||'')?'高等学校':(x.schoolType||''),
+      source:'registered'
+    }))
+  ].filter(x=>x.name&&x.name.includes(keyword));
+
+  let external=[];
   try{
-    const external=await Promise.race([
+    external=await Promise.race([
       searchSchoolMaster(keyword),
       new Promise((_,reject)=>setTimeout(()=>reject(new Error('timeout')),2500))
     ]);
-    return res.json(external.filter(x=>x.name&&!seen.has(x.name)&&(seen.add(x.name))).slice(0,50));
-  }catch{
-    return res.json([]);
+  }catch{}
+
+  // 正式な外部データを優先し、登録済みの「高校」などの表記揺れ・重複を除く。
+  const merged=[...external,...local];
+  const seen=new Set();
+  const results=[];
+  for(const item of merged){
+    const key=normalizeSchoolSuggestionKey(item.name);
+    if(!key||seen.has(key))continue;
+    seen.add(key);
+    results.push(item);
+    if(results.length>=50)break;
   }
+  return res.json(results);
 });
 app.post('/api/register',async(req,res)=>{
   try{
