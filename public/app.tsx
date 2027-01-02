@@ -674,6 +674,24 @@ function App() {
   const isSuperAdmin = adminRolesOnly.includes('SUPER_ADMIN');
   const isClassAdmin = adminRolesOnly.includes('CLASS_ADMIN') || isSuperAdmin;
 
+  // ページを再読み込みしてローカルの認証状態が消えていても、
+  // HttpOnlyセッションCookieが有効ならサーバーから現在のアカウントを復旧する。
+  // これにより「アカウントが消えたように見える」状態を防ぐ。
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const data = await apiRequest('/api/me');
+        if (cancelled || !data?.id) return;
+        const apiUser = apiUserToLocal(data);
+        setCurrentUser((prev) => ({ ...apiUser, password: prev?.password || '' }));
+        setIsAuthenticated(true);
+        if (data?.id) setApiToken(getApiToken());
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
   // 旧セッションでも、既存の認証情報がサーバーに存在すればAPIセッションを自動復旧する。
   useEffect(() => {
     if (!isAuthenticated || getApiToken() || !currentUser?.password) return;
