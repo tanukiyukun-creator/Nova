@@ -2106,8 +2106,8 @@ function App() {
 
         <div className="relative z-10 w-full max-w-md rounded-2xl bg-[#0F1523]/95 backdrop-blur-xl border border-[#D4AF37]/35 p-6 sm:p-8 shadow-2xl space-y-6">
           <div className="text-center space-y-2">
-            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-[#1E2942] to-[#0E1422] border border-[#D4AF37]/60 flex items-center justify-center shadow-lg">
-              <span className="text-[#D4AF37] font-serif text-2xl font-semibold">N</span>
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-[#1E2942] to-[#0E1422] border border-[#D4AF37]/60 flex items-center justify-center shadow-lg overflow-hidden">
+              <img src="/icon.svg" alt="Nova" className="w-full h-full object-cover" />
             </div>
             <h1 className="font-serif tracking-[0.22em] text-xl font-semibold text-[#F5F5F0]">
               NOVA
